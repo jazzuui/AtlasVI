@@ -1,5 +1,7 @@
 ![AtlasVI: build your own islands, right in the game](pictures/banner.jpg)
 
+**Find me on Fluxer:** `jazzuu#3473`
+
 # AtlasVI
 
 An island editor inside GTA VI (Xbox build 1.0.2.1, played on PC through a port, such as Vodka Continued, VODKA, Suspect or coroq). You fly over your map and shape the ground, draw roads and place things, and you see it in the game right away.
