@@ -1,0 +1,38 @@
+# The second lock. The first one: only files on an allowed list are ever copied in here.
+# Build output
+out/
+out2/
+*.obj
+*.exp
+*.lib
+*.pdb
+*.exe
+*.dll
+*.asi
+# Your own things
+paths.ini
+maps/
+runs/
+logs/
+Building Kit/Empty Canvas/
+Building Kit/Ground*/
+Building Kit/Road pieces/
+Building Kit/House pieces/
+Building Kit/Imported Models/
+Building Kit/Assets/pictures.pic
+source/builder/live/
+game/
+__pycache__/
+Building Kit/Assets/My models/
+door/*
+!door/atlas.ps1
+# Never anything out of the game
+*.rpf
+*.zdr
+*.zbn
+*.ztyp
+*.zmap
+*.ytd
+*.sqlite
+*.tsv
+*.snap

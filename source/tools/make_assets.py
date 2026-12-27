@@ -1,0 +1,42 @@
+r"""make_assets.py <arch.tsv> <leonida.sqlite> <out folder>: the editor's library as folders, one list for each kind: <out>\Plants\Palms.bin ...
+Made from the list of the game's own models: numbers and sizes only, nothing of the models themselves (the format is described in make_list.py).
+Things the game uses most come first. Loose parts it never places alone are left out, but not of the plants: those mostly stand in planting lists, which are not counted here."""
+import re, sqlite3, struct, sys
+from pathlib import Path
+R = 'roadside/'; Q = 'commercial/'; F = 'furniture/'; I = 'interiors/'; W = 'industrial/'; S = 'storage/'
+KINDS = {
+ 'Roads': {'Traffic lights': [R+'trafficlights'], 'Barriers': [R+'barriers'], 'Bollards': [R+'bollards'], 'Roadworks': [R+'construction'], 'Small bridges': [R+'bridges'], 'Motorsport': ['motorsport/motorsport']},
+ 'Signs': {'Highway signs': ['signs/signs_highway'], 'Road signs': ['signs/signs_roadside'], 'Sign gantries': [R+'gantries'], 'Billboards': [R+'billboards'], 'Shop signs': ['signs/signs_commercial'], 'Hanging signs': ['signs/signs_hanging'], 'Small signs': ['signs/signs_general']},
+ 'Lights': {'Street lights': [R+'streetlights'], 'Path lights': ['lighting/lights_ext_path'], 'Ground lights': ['lighting/lights_ext_floor'], 'Wall lights': ['lighting/lights_ext_wall'], 'Porch lights': ['lighting/lights_ext_ceiling'], 'Party lights': ['lighting/lights_systems'], 'Ceiling lights': ['lighting/lights_int_ceiling'], 'Indoor wall lights': ['lighting/lights_int_wall'], 'Lamps': ['lighting/lights_int_furniture', 'lighting/lights_int_floor']},
+ 'Fences': {'Wire fences': [R+'fence_wire', R+'fencetech_wire'], 'Metal fences': [R+'fence_metal', R+'fencetech_metal'], 'Wooden fences': [R+'fence_wood', R+'fencetech_wood'], 'Hedge fences': [R+'fencetech_veg'], 'Gates': [R+'gates'], 'Walls': ['building/walls']},
+ 'Town': {'Benches': [R+'benches'], 'Bins': [R+'bins'], 'Rubbish': [R+'rubbish'], 'Statues': ['statues/statues'], 'Memorials': ['statues/memorials'], 'Flags': ['building/flags'], 'Street vendors': ['vendor/vendor', Q+'outdoor_market'], 'Electric boxes': [R+'electricbox'], 'Poles and pipes': [R+'utilities'], 'Rooftops': ['building/rooftop'], 'Air conditioners': ['building/aircon'], 'Wall parts': ['building/fixtures', 'building/ext_adornments', 'building/window_dressing'], 'Lifts and escalators': ['building/elevator', 'building/escalator']},
+ 'Beach': {'Beach': ['recreational/beach'], 'Parasols': ['recreational/parasols'], 'Sports': ['recreational/sport'], 'Gym': ['recreational/gym'], 'Garden': ['garden/garden'], 'Camping': ['recreational/camping'], 'Harbor': [W+'harbour'], 'Coast walls': ['structures/coastline'], 'Rocks': ['vegetation/rocks/*'], 'Zoo': ['recreational/zoo']},
+ 'Work': {'Airport': [W+'airport'], 'Farm': ['rural/farm'], 'Cranes': [W+'crane'], 'Machines': [W+'machinery'], 'Military': [W+'military'], 'Containers': [S+'containers'], 'Towers': [W+'towers'], 'Power station': [W+'substation'], 'Tanks': [S+'tank'], 'Crates': [S+'crates'], 'Cardboard boxes': [S+'cardboard'], 'Cargo': [S+'cargo'], 'Barrels': [S+'barrels'], 'Pallets': [S+'pallets'], 'Shelves': [S+'shelves'], 'Trolleys': [S+'trolleys'], 'Tools': ['tools/tools'], 'Railway': [W+'rail']},
+ 'Plants': {'Palms': ['vegetation/palms/*'], 'City trees': ['vegetation/trees/city_trees'], 'Cypresses': ['vegetation/trees/bald_cypresses'], 'Mangroves': ['vegetation/trees/mangroves'], 'Maples': ['vegetation/trees/maples'], 'Oaks': ['vegetation/trees/oaks'], 'Pines and firs': ['vegetation/trees/pines', 'vegetation/trees/firs'], 'Fruit trees': ['vegetation/trees/fruit_trees'], 'Other trees': ['vegetation/trees/general', 'vegetation/trees/excon_trees', 'vegetation/trees/old_trees'], 'Dead trees': ['vegetation/trees/dead'], 'Logs and stumps': ['vegetation/trees/logs', 'vegetation/trees/stumps'], 'Fallen branches': ['vegetation/trees/debris'], 'Bushes': ['vegetation/bushes/generic_bushes'], 'Garden plants': ['vegetation/bushes/garden'], 'Hedges': ['vegetation/bushes/hedges'], 'Ferns': ['vegetation/bushes/ferns'], 'Ivy and vines': ['vegetation/bushes/ivy', 'vegetation/bushes/kudzu'], 'Potted plants': ['vegetation/bushes/potted_plants'], 'Indoor plants': ['vegetation/bushes/interior_plants'], 'Grass': ['vegetation/grass/generic_grass', 'vegetation/grass/old_grass'], 'Weeds': ['vegetation/grass/weeds'], 'Flowers': ['vegetation/grass/flowers'], 'Crops': ['vegetation/crops/*'], 'Sea plants': ['vegetation/underwater/*']},
+ 'Furniture': {'Chairs': [F+'chairs'], 'Sofas': [F+'sofas'], 'Tables': [F+'tables'], 'Bedroom': [F+'furniture_bedroom'], 'Bathroom': [F+'furniture_bathroom'], 'Kitchen': [F+'furniture_kitchen'], 'Kitchen things': [F+'kitchen_utensils'], 'Living room': [F+'furniture_lounge', F+'furniture_hall', F+'furniture_dining'], 'Pictures': [F+'artwork', F+'artwork_bespoke'], 'Mirrors': [I+'mirrors'], 'Ornaments': [F+'ornaments'], 'Small things': [I+'clutter'], 'Electronics': ['electronics/electronics'], 'Instruments': ['recreational/instruments'], 'Doors': ['doors/door_standard', I+'int_doors', I+'modular_doors'], 'Sliding doors': ['doors/door_sliding'], 'Garage doors': ['doors/door_garage', 'doors/door_roller'], 'Hospital': [I+'medical'], 'Police station': [I+'police']},
+ 'Shops': {'Clothes': [Q+'shop_clothing'], 'Groceries': [Q+'shop_grocery'], 'Fruit and veg': [S+'produce'], 'Drinks': [Q+'shop_liqour'], 'Fast food': [Q+'fastfood'], 'Food shop': [Q+'shop_food', Q+'shop_artisan'], 'Menus': [Q+'menus'], 'Bar': [Q+'bar'], 'Shop fittings': [Q+'shop_fixings', Q+'shelving_modular'], 'Fridges': [Q+'chiller'], 'Garage': [Q+'garage', Q+'showroom'], 'Office': [Q+'office'], 'Gun shop': [Q+'shop_gun'], 'Jewelry': [Q+'shop_jewellery'], 'Electronics shop': [Q+'shop_electrical'], 'Fishing shop': [Q+'shop_fishing'], 'Laundry': [Q+'shop_laundry'], 'Barber and tattoos': [Q+'shop_barber', Q+'shop_tattoo'], 'Pawn shop': [Q+'shop_pawn', Q+'shop_thrift', Q+'loan'], 'Bank and casino': [Q+'bank', Q+'casino'], 'Hotel and luggage': [Q+'hotel', Q+'luggage', Q+'metro']},
+ 'Vehicles': {'Boats': ['vehicles_static/boats'], 'Cars': ['vehicles_static/cars'], 'Trains': ['vehicles_static/trains'], 'Trailers': ['vehicles_static/trailers'], 'Site vehicles': ['vehicles_static/construction_vehicles'], 'Planes': ['vehicles_static/aircraft', 'vehicles_static/aircraft_scrap'], 'Scrap': ['vehicles_static/scrap']}}
+used = dict(sqlite3.connect('file:' + sys.argv[2].replace('\\', '/') + '?mode=ro', uri=True).execute('select model,count(*) from objects group by model'))
+where = {p: (g, k) for g, ks in KINDS.items() for k, ps in ks.items() for p in ps}; found = {v: {} for v in where.values()}
+for n, l in enumerate(open(sys.argv[1], encoding='utf-8', errors='replace')):
+    if not n or ('/props/' not in l and '/vegetation/' not in l): continue
+    v = l.rstrip('\n').split('\t'); p = re.sub(r'^.*?levels/americas/(props/)?', '', v[16]).split('/'); p = p[:3 if p[0] == 'vegetation' else 2]; p[-1] = re.sub(r'^am_|_metadata$', '', p[-1])
+    at = where.get('/'.join(p)) or where.get('/'.join(p[:-1]) + '/*')
+    if not at: continue
+    try: a = [float(x) for x in v[6].split(',')]; b = [float(x) for x in v[7].split(',')]
+    except ValueError: continue
+    w = int(v[1], 16)
+    if w and .2 < max(y - x for x, y in zip(a, b)) < 160: found[at][w] = (a + b, v[3].endswith('FRAGMENT'), used.get(int(v[0], 16), 0))
+out = Path(sys.argv[3]); total = 0; empty = []
+for g, ks in KINDS.items():
+    said = []
+    for k in ks:
+        f = found[g, k]; solid = {tuple(round(x, 2) for x in b) for b, s, u in f.values() if s} # the same thing often comes twice, plain and breakable: the breakable one is always solid
+        r = [(m, b, u) for m, (b, s, u) in f.items() if u or s or tuple(round(x, 2) for x in b) not in solid]
+        if g != 'Plants' and sum(e[2] > 0 for e in r) >= 6: r = [e for e in r if e[2]]
+        r.sort(key=lambda e: (-e[2], -round(max(e[1][3 + j] - e[1][j] for j in range(3)), 1), e[0]))
+        if not r: empty.append(k); continue
+        (out / g).mkdir(parents=True, exist_ok=True); (out / g / (k + '.bin')).write_bytes(b'THG1' + struct.pack('<III', 1, 1, len(r)) + g.encode().ljust(24, b'\0') + k.encode().ljust(28, b'\0') + struct.pack('<III', 0, 0, len(r)) + b''.join(struct.pack('<Q6f', m, *b) for m, b, _ in r))
+        total += len(r); said.append('%s %d' % (k, len(r)))
+    print('%s: %s' % (g, ', '.join(said)))
+print(total, 'things; kinds with nothing in them:', empty or 'none')

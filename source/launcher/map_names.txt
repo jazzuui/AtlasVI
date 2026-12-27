@@ -1,0 +1,214 @@
+; the names that "Another name" on the New map page picks from, one on a line
+Solacia
+Arcalia
+Avenia
+Velia
+Valoria
+Cyrenia
+Haven
+Solace
+Utopia
+Marenia
+Coralia
+Lunaria
+Azuria
+Aethelgard
+Vaeloria
+Dreadmoor
+Kragspire
+Oakhaven
+Solara Reach
+Eldoria
+Stormwatch
+Dragonfall
+Silverkeep
+Thornwood
+Ironhold
+Ravenscar
+Shadowfen
+Brightwater
+Frostpeak
+Embervale
+Starfall Citadel
+Goldcrest
+Mistwood
+Blightmarsh
+Highgardenia
+Grimstone
+Sunspire
+Moonshadow Glade
+Kingsfall
+Whisperwind
+Valenwood
+Dawnbreak
+Duskhollow
+Stonehaven
+Wyrmrest
+Runeforge
+Faelight
+Blackwater Basin
+Sector 7G
+Neo-Veridia
+Aetheris Prime
+Cinderfall Outpost
+The Helix Void
+Helios-9
+Neon Nexus
+Cyberia
+Orbital Station Zero
+Titan's Reach
+Andromeda Drift
+Chrome City
+Vexis-4
+Quantum Bay
+Starlight Armada
+Hyperion Hub
+Voidwalker Gate
+Solaris Alpha
+Zenith Core
+Krellon Sector
+Nova Terra
+Plasma Ridge
+Gridlock Metro
+Exos-12
+Nebula's Edge
+Synaptic Sprawl
+Horizon Colony
+Aegis Defense Ring
+Kryos Station
+Obsidian Fleet
+Tachyon Rift
+Mech-Haven
+Omega Quadrant
+Cyber-District 9
+Astral Forge
+Rustwater
+The Ashlands
+New Eden
+Scrapheap Junction
+Frostbite Hollow
+Deadwood Crossing
+Craterville
+Dustbowl
+Ironclad Sanctuary
+Toxic Marsh
+Broken Bridge
+Bunker 42
+Scorched Earth
+Junkyard Metropolis
+Bone Valley
+Fallout Flats
+Red Dust Canyon
+Last Hope Outpost
+Ruins of Old York
+Sunken Metro
+Barren Wastes
+Rad-Zone Alpha
+Scavenger's Roost
+Concrete Jungle
+Blighted Plains
+Shattered Coast
+Rustbelt
+Desolation Peak
+Deadman's Gulch
+Acid Rain Basin
+Plague Town
+Cinder City
+Overgrown Plaza
+Nomads' Rest
+The Dead Zone
+Willowbrook
+Starlight Cove
+Whispering Pines
+Cloudrest
+Misty Hollow
+Sunpetal Meadow
+Honeybee Hollow
+Fernwood
+Pebble Beach
+Maple Leaf Valley
+Dewdrop Glade
+Cozy Corner
+Breezy Hill
+Cloverfield
+Blossom Bay
+Acorn Ridge
+Berrybush Woods
+Tranquil Lake
+Moonbeam Pond
+Sunset Island
+Buttercup Fields
+Driftwood Shore
+Firefly Forest
+Gingerbread Village
+Hummingbird Haven
+Ivy Cottage
+Lavender Hills
+Mossy Creek
+Nectarine Grove
+Orchard View
+Pumpkin Patch
+Rainbow Falls
+Seashell Cove
+Teacup Town
+Wildflower Gorge
+Gloomhaven
+Bloodmoon Keep
+Silent Shroud
+Cursed Hollow
+Wraithwood
+Necropolis
+Raven's Perch
+Grimalkin Manor
+Shadowspire
+Foggy Moors
+Forsaken Abbey
+Bonechill Crypt
+Haunt's End
+Dreadspire
+Midnight Gorge
+Rotwood
+Sorrow's Peak
+Vile Marsh
+Blighted Woods
+Blackthorn Castle
+Charnel Pit
+Pale Cliffs
+Ghostlight Bay
+Murkwater
+Nightshade Valley
+Ominous Ridge
+Phantom's Rest
+Skull Island
+Terror's Reach
+Umbra Caverns
+Aetherium
+Chronos Drift
+Elysium Fields
+Tartarus Abyss
+Valhalla's Gate
+Nirvana Peak
+Limbo Flats
+Genesis Core
+Exodus Plains
+Paradox Isle
+Mirage Sands
+Echo Canyon
+Prism Valley
+Shattered Sky
+Frozen Eternity
+Molten Heart
+Tempest Eye
+Void's Edge
+Zenith Spire
+Nadir Basin
+Solitude Ridge
+Infinity Loop
+Astral Plane
+Dreamscape
+Nightmare Realm
+Oblivion's Brink
+Celestia
+Terra Incognita
+Avalon's Mist
+Atlantis Rising

@@ -1,0 +1,5 @@
+# Where vehicles may be. Everywhere else they are put away; the one beside you is always yours to keep.
+# Roads and things made with AtlasVI are written in here, one place a line, metres, x east, y north, z up:
+#   road x y z half                        a point of a road, at most 10 m from the next one; half = half its width
+#   box x y z half_x half_y height turn    a placed thing: middle of its foot, half its size, its height, turn in degrees counter-clockwise
+# The empty map has no roads and no things, so this list is empty. Every copy has its own list.

@@ -1,0 +1,26 @@
+# The settings list of this map. AtlasVI Loader reads it when the game starts. Lines with # are only words.
+
+# The area for building, in metres: west, south, east, north
+K -6144 -5120 10240 7168
+
+# The big map: how far it zooms out
+Z 0.022
+# The big map: how far you can move it
+G -6544 -5520 10640 7568
+# The big map: where its fog picture lies and how big it is
+E -14336 -11264 31744 24576 20000
+
+# Light settings of the game, held at these values (among them the night glow of the old towns, switched off)
+F 6b526d4 0
+F 6b526d8 0
+F 6b526dc 0
+F 9164fc8 0
+F 9164fa4 0
+F 87ba598 0
+F 87ba5a8 0
+F 6b16474 2
+F 6b16470 6
+F 6b16494 2.5
+F 6b16490 60
+F 6b164b0 0.02
+F 6b164b4 0.1

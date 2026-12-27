@@ -1,0 +1,19 @@
+AtlasVI's library
+=================
+One folder for each group, and in it one list (*.bin) for each kind of thing:
+  Plants\Palms.bin   Furniture\Chairs.bin   Shops\Groceries.bin ...
+The editor reads every list in here and in the folders the next time the game starts.
+The lists hold only numbers and sizes of things that are in the game.
+
+Make your own list
+------------------
+Write a text file and run   source\tools\make_list.py <list.txt> <list.bin>
+
+  ; a note
+  [Beach > Straw huts]
+  0x0123456789ABCDEF  what it is
+
+[Group > Kind] decides where it shows up in the editor. Keep the .txt beside the .bin.
+There is room for 15 groups and 200 kinds.
+
+My models\   own 3D models, one folder each. The editor can't place them yet.

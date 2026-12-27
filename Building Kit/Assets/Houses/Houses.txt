@@ -1,0 +1,154 @@
+; The houses of the Library: whole ones, with solid walls, floors, roofs and stairs. Doors, lamps, porches and rooms come along when one is placed (Houses.parts).
+; Their files are made out of your own game, by the button "Fill the Library" in AtlasVI's launcher.
+
+[Houses > With rooms inside]
+0xCC146534377C8105  trailer with covered porch, 10 x 16 x 4 m, rooms inside
+0x4BDDA25732DE40E0  red trailer with covered porch, 10 x 16 x 4 m, rooms inside
+0x5187996189AA9511  blue painted trailer, 12 x 7 x 5 m, rooms inside
+0xD68529407C0CCEA9  grey blue, 14 x 19 x 9 m, rooms inside
+0x36736BEEA1003B79  white and tan, 14 x 19 x 9 m, rooms inside
+0x08906FAFEAB8C07A  teal, 23 x 19 x 8 m, rooms inside
+0x925AFA46B31C50E9  mint, green stairs, 23 x 19 x 8 m, rooms inside
+0x1420CD79E57E83C4  white, blue legs, 23 x 21 x 8 m, rooms inside
+0x3ECC8F8A2E3443F8  white, blue stairs, 22 x 21 x 8 m, rooms inside
+0xA09FA4C6F92B6262  mint, white legs, 22 x 22 x 8 m, rooms inside
+0xA12F7CBA2104C3E2  white, big, 24 x 24 x 10 m, rooms inside
+0x89F84940F983B308  white, dark roof, 24 x 25 x 10 m, rooms inside
+0x75592104CFEA9390  yellow, brown roof, 33 x 27 x 10 m, rooms inside
+0x3CC1693A6D23CE80  white and yellow, 22 x 21 x 9 m, rooms inside
+0xE2E8D6DA5E58A11A  yellow, two floors, 22 x 20 x 9 m, rooms inside
+0xF0DE1B353CDF7C79  yellow with garages, 22 x 21 x 9 m, rooms inside
+0x58E8BAA5E86636A8  long yellow motel, 33 x 21 x 5 m, rooms inside
+0x2CC22DC163873B22  teal motel, 30 x 28 x 8 m, rooms inside
+0x113690BD955B00E8  white house, blue roof, 30 x 19 x 11 m, rooms inside
+0x8929F717F1F06F1D  pink shop, 30 x 27 x 12 m, rooms inside
+0xCC9B07230B6D7DCC  garage, painted wall, 24 x 22 x 10 m, rooms inside
+0xE293AFE663D086B6  shops with arcade, 25 x 22 x 10 m, rooms inside
+0xCD5A16D0EB71D2BE  green restaurant, 28 x 28 x 10 m, rooms inside
+0x29E8C588D90134BC  blue hall, 36 x 27 x 10 m, rooms inside
+
+[Houses > Small houses]
+0x2EBF43923422BEDF  long white cabin, 8 x 17 x 5 m
+0xBFF85B28CCF5A60C  purple cabin with porch, 16 x 10 x 4 m
+0xCC146534377C8105  trailer with covered porch, 10 x 16 x 4 m, rooms inside
+0x4BDDA25732DE40E0  red trailer with covered porch, 10 x 16 x 4 m, rooms inside
+0xFF45ED425FA90457  green trailer with deck, 8 x 17 x 4 m
+0x5187996189AA9511  blue painted trailer, 12 x 7 x 5 m, rooms inside
+0xD041D2B05C48FECC  mint hut, 12 x 14 x 5 m
+0x6C91935C94E1265E  red house with porch, 15 x 14 x 5 m
+0xA16CEC6011F8983A  red and white porch house, 13 x 16 x 5 m
+0x5D297C31C2D2BA8F  white house, teal roof, 20 x 11 x 6 m
+0x85A94E5FA25DA038  teal house, 17 x 13 x 4 m
+0x61BB7E3C0F051037  dark blue hut, 16 x 16 x 4 m
+0x55C097E6BD3F08FB  blue hut, 15 x 16 x 7 m
+0xEB4F904A5F4DA5DA  blue and yellow hut, 14 x 17 x 5 m
+0x4F0C134D02526A03  cream house, 20 x 13 x 6 m
+0x0E675B247D0BF5BA  grey house with gables, 16 x 15 x 9 m
+0x25A6656DA8E401EE  small light blue house, 15 x 19 x 4 m
+0x5575A088B5A0D68A  grey house, 18 x 16 x 7 m
+0x8BB0B265B17446DF  grey house, red windows, 17 x 16 x 8 m
+0x829854FD625281DC  cream house with wing, 20 x 15 x 6 m
+0x77FBA0D39EE9DDEE  small blue and white house, 21 x 14 x 4 m
+0xAF7C955B48F311D7  mint house with shed, 23 x 15 x 8 m
+0x6A7258A3B502DC41  blue house with porch, 21 x 17 x 7 m
+0xF350E128A1C13652  white house, red windows, 20 x 17 x 5 m
+0x42F377A1BB4448F0  cream house, white roof, 20 x 17 x 5 m
+0xB55444BE9EC8263E  cream house, 21 x 17 x 5 m
+0x3D52688D8FFA7596  long teal house, 20 x 18 x 5 m
+0x21830BBF3EDDC01F  blue house with chimney, 21 x 17 x 7 m
+0xF6097826357C4A44  pale pink house, 21 x 17 x 8 m
+0x4578F89793C4CCFF  blue porch house, 21 x 18 x 7 m
+0x0F081AFF7296BE78  light blue house, white roof, 23 x 17 x 6 m
+0xF65D0C2FBC6CA71A  blue house with carport, 19 x 19 x 5 m
+0xEF16AF2422E23DB0  tan house with carport, 18 x 19 x 5 m
+0xA7967FDA49A32536  pink house, 22 x 22 x 6 m
+0xDD79EE8E639D8888  yellow house with terrace, 24 x 21 x 6 m
+0x9320B5FFC234A00D  white house with porch, 26 x 20 x 6 m
+0x26A7A65E9CE1188A  white house, long porch, 22 x 15 x 6 m
+0xF298E796BBE8A570  yellow house with garage, 28 x 29 x 9 m
+0xF7552B5350685EB2  dark green cabin, 24 x 24 x 5 m
+0xF4997CF53A6DFE74  dark grey cabin, 24 x 24 x 5 m
+0xD22A3496089CACE1  green cabin, 26 x 24 x 5 m
+0x57582BB931DA841E  light green cabin, 18 x 19 x 6 m
+0x8A44038A4E84905D  teal cabin, 19 x 18 x 6 m
+0x7840A7DC49FE6A9C  brown cabin, 22 x 22 x 5 m
+
+[Houses > Houses on stilts]
+0xD68529407C0CCEA9  grey blue, 14 x 19 x 9 m, rooms inside
+0x36736BEEA1003B79  white and tan, 14 x 19 x 9 m, rooms inside
+0xD397FF6BFEECC3E4  pink stripes, 21 x 14 x 8 m
+0x0A27EB59DC6BD611  with a deck all round, 18 x 17 x 8 m
+0xCE15764721596B94  green, big, 16 x 22 x 10 m
+0x4ACC79853BD2175A  tan, narrow, 20 x 19 x 13 m
+0x08906FAFEAB8C07A  teal, 23 x 19 x 8 m, rooms inside
+0x925AFA46B31C50E9  mint, green stairs, 23 x 19 x 8 m, rooms inside
+0x1420CD79E57E83C4  white, blue legs, 23 x 21 x 8 m, rooms inside
+0x3ECC8F8A2E3443F8  white, blue stairs, 22 x 21 x 8 m, rooms inside
+0xA09FA4C6F92B6262  mint, white legs, 22 x 22 x 8 m, rooms inside
+0x16227FC5DE2C89DB  brown, big deck, 24 x 21 x 11 m
+0x160CB7946C1353ED  green, big deck, 19 x 28 x 10 m
+0x19BB9818A61062B0  tan with chimney, 24 x 21 x 9 m
+0xA12F7CBA2104C3E2  white, big, 24 x 24 x 10 m, rooms inside
+0x89F84940F983B308  white, dark roof, 24 x 25 x 10 m, rooms inside
+0x90613E32AEFBAD7F  pointed roof and deck, 28 x 21 x 10 m
+0xCF21A72C89DA253D  brown, pointed roof, 23 x 21 x 10 m
+0x1E3113364B7BD794  brown, two decks, 27 x 22 x 9 m
+0xE9A9D122111DBD2E  dark brown, 26 x 24 x 9 m
+0x0BF28552E76393F4  red brown, 27 x 25 x 10 m
+0x5BD0907D2A1AFA20  yellow, green roof, 26 x 26 x 10 m
+0x75592104CFEA9390  yellow, brown roof, 33 x 27 x 10 m, rooms inside
+0x6C07ACBCCBDAA49A  blue roof, 27 x 31 x 10 m
+0x8996C5B7F2BF0C92  terracotta roof, 30 x 28 x 9 m
+0x5B49D28C94D61304  white, dark blue roof, 25 x 22 x 10 m
+0x4F9C0C325499AEBC  with a veranda, 24 x 18 x 10 m
+0x5A436C1A5485E505  with a white rail, 28 x 24 x 10 m
+0x66863ACF4965C39F  white roof, 19 x 24 x 8 m
+0x2855E99AC77EF7FD  tan, two decks, 19 x 24 x 8 m
+0xFBDFC1936B9C1A2B  brown, on a pier, 25 x 11 x 9 m
+0x081C13AA3D3EFE04  brown, two floors, 16 x 19 x 9 m
+
+[Houses > Big houses and motels]
+0x6AC1757ED0F10800  blue, two floors, 19 x 13 x 8 m
+0x53CB4AD27EEA6827  light blue, two floors, 22 x 21 x 8 m
+0x86CBAEE9393E8735  blue, long, 22 x 19 x 8 m
+0x230A3A84EF96F76E  blue, outside stairs, 21 x 22 x 8 m
+0x31B1895469DE798E  blue motel wing, 21 x 21 x 8 m
+0x3CC1693A6D23CE80  white and yellow, 22 x 21 x 9 m, rooms inside
+0xE2E8D6DA5E58A11A  yellow, two floors, 22 x 20 x 9 m, rooms inside
+0xF0DE1B353CDF7C79  yellow with garages, 22 x 21 x 9 m, rooms inside
+0xCD8123ECF62B2EC6  white, two floors, 16 x 25 x 8 m
+0xF54DC64591D84BBF  white, dark blue roofs, 29 x 28 x 10 m
+0x164F0829331292F7  blue roof, white rails, 26 x 17 x 10 m
+0xF11B171DF0F296DD  row houses, red roofs, 34 x 40 x 12 m
+0xCA0251082F95AF76  orange apartments, 33 x 39 x 10 m
+0x84C38E1D00E8C62A  big yellow house, 38 x 32 x 10 m
+0x5E94829D1D3A9C9A  orange villa, 29 x 34 x 12 m
+0x58E8BAA5E86636A8  long yellow motel, 33 x 21 x 5 m, rooms inside
+0x2CC22DC163873B22  teal motel, 30 x 28 x 8 m, rooms inside
+0x826D1E2980DFB265  long white house, 30 x 31 x 7 m
+0xA5CA6944B899BEC0  white house with deck, 35 x 23 x 10 m
+0x113690BD955B00E8  white house, blue roof, 30 x 19 x 11 m, rooms inside
+
+[Houses > Shops and bars]
+0x7219F6188A50DC49  little shop, red roof, 10 x 9 x 5 m
+0xE2F85771C69CD849  diving shop, sea painting, 24 x 24 x 10 m
+0x60CCB2E174190DD2  teal shop, painted wall, 24 x 26 x 8 m
+0x8929F717F1F06F1D  pink shop, 30 x 27 x 12 m, rooms inside
+0x55D6003CD2D41B0D  restaurant, blue awning, 24 x 27 x 7 m
+0xCC9B07230B6D7DCC  garage, painted wall, 24 x 22 x 10 m, rooms inside
+0xE293AFE663D086B6  shops with arcade, 25 x 22 x 10 m, rooms inside
+0xB9A42E6C9E66B697  orange shop, blue roof, 23 x 28 x 6 m
+0xABEB11E703FC6D7B  cream shop, 27 x 24 x 8 m
+0xCD5A16D0EB71D2BE  green restaurant, 28 x 28 x 10 m, rooms inside
+0x6E18F5B061002209  brown bar, 31 x 29 x 7 m
+0xEDE01FC1890A3B02  wooden bar, 22 x 20 x 5 m
+0xB647E8B65BD29100  long red diner, 46 x 48 x 7 m
+0x7703E594C66C3A99  green restaurant, 32 x 44 x 7 m
+0x29E8C588D90134BC  blue hall, 36 x 27 x 10 m, rooms inside
+0x10CB78DB3C81F438  long house with tower, 29 x 35 x 11 m
+0xE7799B199AC1197A  candy shop with its neighbour, 34 x 29 x 10 m
+0xDE8EB62DA3ED5E71  green shop, 38 x 23 x 7 m
+0x1E738E0E0BF208E7  white shop, teal rim, 29 x 30 x 6 m
+0x0D2E30713E06422F  round pavilion, tiled roof, 8 x 8 x 6 m
+0x852E27EFE6D03562  whale fountain, 14 x 15 x 11 m
+0x42F016D7BD24F095  round lookout tower, 17 x 14 x 12 m

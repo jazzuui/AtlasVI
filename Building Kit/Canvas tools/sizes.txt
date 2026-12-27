@@ -1,0 +1,19 @@
+; The sizes of a new canvas. You can change every number here; the next canvas you make gets them.
+; All places are in metres. West and south are the smaller numbers, east and north the bigger ones.
+
+[build]
+; the area to build on: as big as the game's own map inside its border, 12.4 km wide and 17.9 km high
+west=-1088
+south=-8192
+east=11328
+north=9664
+
+[big map]
+; how far you can zoom out: a smaller number shows more (0.04 is the game's own, about 10.7 km from side to side; 0.02 shows twice as much)
+zoom=0.04
+; how far you can move the big map past the area, in metres
+beside=1000
+above and below=2000
+
+; Good to know: the sea has its full depth and colour from -4608 to 11776 (west to east) and from -9216 to 11776 (south to north).
+; Further out there is sea too, only plainer. The map itself ends at -14336 and 17408, and at -11264 and 13312.
