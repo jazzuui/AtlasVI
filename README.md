@@ -28,7 +28,7 @@ A port is the program that runs the game on your PC. We tested AtlasVI with thes
 
 | Port | How it went | Can AtlasVI's launcher start it? |
 | --- | --- | --- |
-| [Vodka Continued 1.1.2](https://git.gtahub.st/ClemEsBot1/vodka-continued/releases) | Works: every tool, roads, whole houses, Save and Build, and AtlasVI Travel | Yes |
+| [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases) | Works: every tool, roads, whole houses, Save and Build, and AtlasVI Travel | Yes |
 | VODKA 0.8.1 | Works, AtlasVI was made with it | Yes |
 | Suspect 2.4.0 | Works: every tool, roads, whole houses and Save. We had to put AtlasVI in by hand | Not yet |
 | coroq 1.5.1 | Works: every tool, roads, whole houses and Save, but fewer things show at once. We had to put AtlasVI in by hand | Not yet |
@@ -79,7 +79,7 @@ The maps and folders in the picture are made up, they are only examples.
 You need:
 
 - your own legal copy of the game, build 1.0.2.1
-- a port with the game running in it: [Vodka Continued 1.1.2](https://git.gtahub.st/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. Into Suspect and coroq you have to put AtlasVI by hand for now; a launcher that starts them too comes later.
+- a port with the game running in it: [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. Into Suspect and coroq you have to put AtlasVI by hand for now; a launcher that starts them too comes later.
 - a save in that port. Start the game with it once, answer its first questions and play until you can walk around. The first minutes of the story are enough.
 - [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) in that port. Newer versions of the port or of VISE may work, but we haven't tried them yet.
 - [Python](https://www.python.org) 3.10 or newer. It runs the tools that make the open sea, fill the Library and build your land.
@@ -285,7 +285,7 @@ AtlasVI stands on the work of others. Thank you!
 | [ViceUnbound](https://github.com/paulohenriquekavasouza/viceunbound) (MIT) | paulohenriquekavasouza | The original that lifts the game's map limit and height limit. AtlasVI has its own version of this built in, called Open Horizon, and we found the right places in the game thanks to ViceUnbound, so you don't need to install it. If you like the idea, you can support its author on their page. |
 | [VISE](https://github.com/letilav0/VISE) | letilav0 and contributors | Loads AtlasVI into the game: its plugins, scripts, menus and the files of a map. |
 | VODKA | skuza and contributors | Makes the game run on PC. |
-| [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) | ClemEsBot1 and contributors | Carries VODKA on. |
+| [Vodka Continued](https://codefloe.com/ClemEsBot1/vodka-continued) | ClemEsBot1 and contributors | Carries VODKA on. |
 
 ## License
 
