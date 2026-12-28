@@ -82,7 +82,7 @@ You need:
 
 - your own legal copy of the game, build 1.0.2.1
 - a port with the game running in it: [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. Into Suspect and coroq you have to put AtlasVI by hand for now; a launcher that starts them too comes later.
-- a save in that port. Start the game with it once, answer its first questions and play until you can walk around. The first minutes of the story are enough.
+- a save in that port. Start the game with it once, answer its first questions and play until the prologue is over and you can walk around freely. **We don't recommend a save from the prologue:** it works, but it looks messy.
 - [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) in that port. Newer versions of the port or of VISE may work, but we haven't tried them yet.
 - [Python](https://www.python.org) 3.10 or newer. It runs the tools that make the open sea, fill the Library and build your land.
 - [OpenRage](https://github.com/openragee/openrage), unpacked anywhere. The launcher uses it to take what it needs out of your own game.

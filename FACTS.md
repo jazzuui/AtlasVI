@@ -122,7 +122,8 @@ A big map can take 5 minutes or more to load. A new map took about 2 and a half 
 
 ## Which save you need
 
-- Any save works, also one from the story's first minutes. What the story wants to go on with there (a film, a mission) is ended on your map, only in the copy, and you stand at the starting spot (**Tested** with a story that had not begun yet, and with saves from its first minutes, from where you first walk around freely, from halfway and from after the end).
+- **Best is a save from after the prologue**, from where you can walk around freely. One from the prologue or from before the story has begun works too, but we don't recommend it: it looks messy.
+- What the story wants to go on with there (a film, a mission) is ended on your map, only in the copy, and you stand at the starting spot (**Tested** with a story that had not begun yet, and with saves from its first minutes, from where you first walk around freely, from halfway and from after the end).
 - The game has to be started once in your port before that. Its first questions and its legal terms are for you, in your own game. AtlasVI never answers them. As long as they are open, the launcher says that there is no save yet (**Tested**).
 - With a save from the very beginning the game keeps its big map shut, as it does without AtlasVI. The one in the corner is there (**Tested**).
 
