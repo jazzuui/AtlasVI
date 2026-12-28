@@ -115,10 +115,14 @@ A big map can take 5 minutes or more to load. A new map took about 2 and a half 
 | Port | What we know | How sure |
 | --- | --- | --- |
 | VODKA 0.8.1 with VISE 0.9.7 | AtlasVI was made with it | Tested |
+| VODKA 0.8.1 with VISE 1.2.0 | a first start with the download from here: a new map, an island, a road, Save and Build, solid ground, the pages Terrain, Roads, Library, Theme, Player and Settings; AtlasVI Travel into the story and onto the new map | Tested |
+| Vodka Continued 1.1.2 with VISE 1.2.0 | the change from VODKA to it in AtlasVI's settings, a map opened again, a new hill, Save and Build, solid ground, AtlasVI Travel, a called car, the big map | Tested |
 | Vodka Continued 1.1.2 with VISE 0.9.7 | the editor, every tool, roads, whole houses, Save and Build worked in one long test, at about 60 pictures a second on an RTX 4090. AtlasVI's launcher starts it, and AtlasVI Travel works in it too | Tested |
-| Suspect 2.4.0 with VISE 0.9.7, put in by hand | the editor, every tool, roads, whole houses and Save worked in one long test, at 60 pictures a second on an RTX 4090. AtlasVI's launcher cannot start it yet | Tested |
-| coroq 1.5.1 with VISE 0.9.7, put in by hand | the editor, every tool, roads, whole houses and Save worked in one long test, at 60 pictures a second on an RTX 4090. In this port AtlasVI comes too late to make more room in the game, so fewer things show at once: 381 of the 1,374 in our test town. AtlasVI's launcher cannot start it yet | Tested |
-| Any other port | we have not tried it, and the launcher only starts the two at the top | Not tested |
+| Suspect 2.4.0 with VISE 0.9.7, without the launcher: we copied AtlasVI's files into it ourselves | the editor, every tool, roads, whole houses and Save worked in one long test, at 60 pictures a second on an RTX 4090. AtlasVI's launcher cannot start it yet | Tested |
+| coroq 1.5.1 with VISE 0.9.7, without the launcher as well | the editor, every tool, roads, whole houses and Save worked in one long test, at 60 pictures a second on an RTX 4090. In this port AtlasVI comes too late to make more room in the game, so fewer things show at once: 381 of the 1,374 in our test town. AtlasVI's launcher cannot start it yet | Tested |
+| Any other port | we have not tried it, and the launcher only starts Vodka Continued and VODKA | Not tested |
+
+**VISE:** AtlasVI takes its copy of VISE from your port at the first start and keeps it. If you put a newer one in your port later, AtlasVI goes on with the one it has (**Tested**). The next version takes a newer one along, once we have tried it.
 
 ## Which save you need
 

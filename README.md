@@ -28,15 +28,15 @@ An island editor inside GTA VI (Xbox build 1.0.2.1, played on PC through a port,
 
 A port is the program that runs the game on your PC. We tested AtlasVI with these:
 
-| Port | How it went | Can AtlasVI's launcher start it? |
-| --- | --- | --- |
-| [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases) | Works: every tool, roads, whole houses, Save and Build, and AtlasVI Travel | Yes |
-| VODKA 0.8.1 | Works, AtlasVI was made with it | Yes |
-| Suspect 2.4.0 | Works: every tool, roads, whole houses and Save. We had to put AtlasVI in by hand | Not yet |
-| coroq 1.5.1 | Works: every tool, roads, whole houses and Save, but fewer things show at once. We had to put AtlasVI in by hand | Not yet |
-| Any other port | We have not tried it | No |
+| Port | With VISE | How it went | Can AtlasVI's launcher start it? |
+| --- | --- | --- | --- |
+| [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases) | 1.2.0 and 0.9.7 | Works: every tool, roads, whole houses, Save and Build, and AtlasVI Travel | Yes |
+| VODKA 0.8.1 | 1.2.0 and 0.9.7 | Works, AtlasVI was made with it | Yes |
+| Suspect 2.4.0 | 0.9.7 | Works: every tool, roads, whole houses and Save. We copied AtlasVI's files into the port ourselves and started it without the launcher | Not yet |
+| coroq 1.5.1 | 0.9.7 | Works: every tool, roads, whole houses and Save, but fewer things show at once. We copied AtlasVI's files into the port ourselves and started it without the launcher | Not yet |
+| Any other port | - | We have not tried it | No |
 
-All of them with VISE 0.9.7 and game build 1.0.2.1, on one PC with an NVIDIA RTX 4090. We have not tried an AMD card yet.
+All of them with game build 1.0.2.1, on one PC with an NVIDIA RTX 4090. The long tests of every tool were made with VISE 0.9.7; with 1.2.0 we tried the most important things again. We have not tried an AMD card yet.
 
 ## What it does
 
@@ -81,9 +81,9 @@ The maps and folders in the picture are made up, they are only examples.
 You need:
 
 - your own legal copy of the game, build 1.0.2.1
-- a port with the game running in it: [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. Into Suspect and coroq you have to put AtlasVI by hand for now; a launcher that starts them too comes later.
+- a port with the game running in it: [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. It can't start Suspect and coroq yet: there you have to copy AtlasVI's files into the port yourself. A launcher that starts them too comes later.
 - a save in that port. Start the game with it once, answer its first questions and play until the prologue is over and you can walk around freely. **We don't recommend a save from the prologue:** it works, but it looks messy.
-- [VISE 0.9.7](https://github.com/letilav0/VISE/releases/tag/v0.9.7) in that port. Newer versions of the port or of VISE may work, but we haven't tried them yet.
+- [VISE 1.2.0](https://github.com/letilav0/VISE/releases/tag/v1.2.0) in that port. VISE 0.9.7 works too. Other versions of the port or of VISE may work, but we haven't tried them.
 - [Python](https://www.python.org) 3.10 or newer. It runs the tools that make the open sea, fill the Library and build your land.
 - [OpenRage](https://github.com/openragee/openrage), unpacked anywhere. The launcher uses it to take what it needs out of your own game.
 - a drive with the NTFS file system and about 8 GB of free room (about 6 GB of it stays in use), more for big maps
@@ -150,14 +150,14 @@ This is the first version. A better one comes later.
 | R, F (or Page Up, Page Down) | Raise or lower a road or a thing |
 | Left, Right | In the Library: one back, next one |
 | Up, Down, Enter | Go through an open list and take what is marked |
-| 1 to 7 | Choose a tool |
+| 1 to 7, or click it | Choose a tool |
 | Shift + 1 to 6, Ctrl + 1 to 6 | Kind of road, surface |
 | Alt + drag with Remove | Wipe away every road and thing the mouse touches |
 | Tab | Next page |
 | Esc | Let go, then a menu: go on, save and leave the editor, or close the game |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+S | Save and build |
-| O | Noclip |
+| O | Noclip: Space goes up, Ctrl goes down |
 | H | Hide or show the cars you called |
 
 The button **Hints** at the top shows the keys for the page you are on. You can change most of them under **Settings > Keybinds**, in the launcher too: a keybind can be one, two or three buttons, for example Ctrl + Alt + C, and Backspace clears it. More things can have a key there, such as going straight to a page; they have none at first.
@@ -194,7 +194,7 @@ source\launcher\build.cmd           makes "AtlasVI Launcher.exe"
 source\tests\test.cmd <folder>      runs the editor's tests and writes into that folder
 ```
 
-The plugin only works with game build 1.0.2.1. We tested it in Vodka Continued 1.1.2, VODKA 0.8.1, Suspect 2.4.0 and coroq 1.5.1, all with VISE 0.9.7.
+The plugin only works with game build 1.0.2.1. We tested it in Vodka Continued 1.1.2, VODKA 0.8.1, Suspect 2.4.0 and coroq 1.5.1. The table under [Which ports it was tested on](#which-ports-it-was-tested-on) says with which VISE.
 
 ## A map
 
@@ -268,6 +268,7 @@ Ideas we want to work on next, without dates and in no fixed order:
 - template maps, for everyone who doesn't want to start from scratch
 - colors of your own for the menus
 - bigger maps
+- taking a newer VISE along from your port by itself
 - brushes for trees and bushes that you put together yourself
 - choosing the weather and how time runs
 - seasons

@@ -18,7 +18,7 @@ We set AtlasVI up from the download, in a new and empty folder, and wrote down h
 Get these ready. The [readme](README.md#installing-it) says where they come from.
 
 - your own legal copy of the game, build 1.0.2.1
-- your port, Vodka Continued 1.1.2 or VODKA 0.8.1, with VISE 0.9.7
+- your port, Vodka Continued 1.1.2 or VODKA 0.8.1, with VISE 1.2.0 (0.9.7 works too)
 - a save. Start the game with your port once, answer its first questions, read its legal terms and play until the prologue is over and you can walk around freely. We don't recommend a save from the prologue: it works, but it looks messy. Without a save the launcher tells you so and starts nothing
 - Python 3.10 or newer. A plain one is enough, it needs no extra packages
 - OpenRage, unpacked anywhere
