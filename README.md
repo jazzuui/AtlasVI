@@ -11,7 +11,7 @@ An island editor inside GTA VI (Xbox build 1.0.2.1, played on PC through a port,
 > [!NOTE]
 > **No controller support.** You build and play with keyboard and mouse. Controller support might come later.
 >
-> **A wiki comes later.** It will explain every tool and setting in AtlasVI. Until then, everything you need is on this page.
+> **[The AtlasVI wiki](https://midnightswan.dev/atlasvi/)** explains every tool and setting, with pictures and a search.
 >
 > **A Fluxer server is coming at some point.** It will be for all my mods, and you will find the link here.
 
@@ -272,7 +272,6 @@ Ideas we want to work on next, without dates and in no fixed order:
 - brushes for trees and bushes that you put together yourself
 - choosing the weather and how time runs
 - seasons
-- a wiki
 - maybe controller support
 
 ## Adding to the Library
