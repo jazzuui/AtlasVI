@@ -1,6 +1,6 @@
 ![AtlasVI: build your own islands, right in the game](pictures/banner.jpg)
 
-**Find me on Fluxer:** `jazzuu#3473`
+**Fluxer server:** [midnightswan.dev/fluxer](https://midnightswan.dev/fluxer). You find me there as `jazzuu#3473`
 
 **What's new:** [Changelog](CHANGELOG.md)
 
@@ -13,7 +13,7 @@ An island editor inside GTA VI (Xbox build 1.0.2.1, played on PC through a port,
 >
 > **[The AtlasVI wiki](https://midnightswan.dev/atlasvi/)** explains every tool and setting, with pictures and a search.
 >
-> **A Fluxer server is coming at some point.** It will be for all my mods, and you will find the link here.
+> **Questions, ideas or a map to show?** Come to [Midnight Swan](https://midnightswan.dev/fluxer) on Fluxer. It is for every mod I make, not just AtlasVI.
 
 > [!IMPORTANT]
 > **AtlasVI is not perfect, and there may be quite a few bugs.** It is a hobby project that is still growing. Things can look wrong, stop working or crash the game. Save often, and keep a copy of any map you care about.
