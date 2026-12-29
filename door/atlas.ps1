@@ -130,6 +130,9 @@ function Set-PlainPictures([string]$Room) { # frame generation puts made-up pict
     }
 }
 $Ports = 'vodka-continued.exe', 'vodka.exe' # the programs AtlasVI can start. Where both lie in one folder, the newer project is the one that is played with
+$Tried = '0.9.7', '1.2.0', '1.2.1' # the versions of VISE AtlasVI was tested with, the newest last
+function Vise-Version([string]$Folder) { try { return "$(([IO.File]::ReadAllText((Join-Path $Folder 'vise-bundle.json')) | ConvertFrom-Json).version)" } catch { return '' } }
+$ViseMust = 'vise_core.dll', 'xinput1_4.dll', 'vise-bundle.json', 'plugins\vise-luau.asi', 'plugins\vise-vfs.asi'
 function Port-Program([string]$Folder) { foreach ($n in $Ports) { if (Test-Path -LiteralPath (Join-Path $Folder $n) -PathType Leaf) { return $n } }; return '' }
 function Port-Mark([string]$Folder) { $n = Port-Program $Folder; if ($n) { $i = Get-Item -LiteralPath (Join-Path $Folder $n); "$n|$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" } } # which program it is: another one is noticed by this
 function Port-Note($O, [string]$Name) { # what the launcher of VODKA and Vodka Continued wrote down, when it is the one that starts this port: it has places of its own for saves and shaders
@@ -138,21 +141,26 @@ function Port-Note($O, [string]$Name) { # what the launcher of VODKA and Vodka C
     }
     return ''
 }
-function Fill-Door($O, [switch]$Again) { # the first start on a PC: AtlasVI's own copy of the port, without the player's mods. Only read from the port, nothing is changed there. Again: the port is another one now, VISE stays as it is
+function Newer-Vise($O) { # the port has a newer VISE than AtlasVI's copy, all of it, and one that was tested. One nobody has tried stays out, and what works here stays
+    if (-not (Port-Program $O.port)) { return $false }; foreach ($f in $ViseMust) { if (-not (Test-Path -LiteralPath (Join-Path $O.port $f))) { return $false } }
+    $h = Vise-Version $Here; return ($h -and [array]::IndexOf($Tried, (Vise-Version $O.port)) -gt [array]::IndexOf($Tried, $h))
+}
+function Fill-Door($O, [switch]$Again, [switch]$NewVise) { # the first start on a PC: AtlasVI's own copy of the port, without the player's mods. Only read from the port, nothing is changed there. Again: the port is another one now, VISE stays as it is. NewVise: only VISE
     $prog = Port-Program $O.port; $mark = Port-Mark $O.port; $game = 'D3D12', 'dlss', 'dlss-int8', 'fsr', 'mfg', 'shader-replace', 'streamline', 'xess', 'RTXMFG-Universal.json', 'shader-replace.sha256', $prog # the program last: only a full copy has it
     $vise = 'profiles', 'scripts\lib', 'plugins\locales', 'plugins\vise-luau.asi', 'plugins\vise-menu.asi', 'plugins\vise-mnk.asi', 'plugins\vise-textures.asi', 'plugins\vise-vfs.asi', 'ViceHook.dll', 'vise_core.dll', 'xinput1_4.dll', 'vise-bundle.json'
     if (-not (Test-Path -LiteralPath $O.port -PathType Container)) { Stop-Here "The port you play with is not there: $($O.port)  (set it in the launcher's Settings)" }
     if (-not $prog) { Stop-Here "There is no vodka-continued.exe and no vodka.exe in $($O.port). AtlasVI works with Vodka Continued and with VODKA." }
     if ($Again) { $vise = @() } else {
-    foreach ($f in 'vise_core.dll', 'xinput1_4.dll', 'vise-bundle.json', 'plugins\vise-luau.asi', 'plugins\vise-vfs.asi') { if (-not (Test-Path -LiteralPath (Join-Path $O.port $f))) { Stop-Here 'VISE is not in your port yet, and AtlasVI needs it. Get it from github.com/letilav0/VISE, put it in as its page says, then open AtlasVI again.' } }
-    $v = ''; try { $v = "$(([IO.File]::ReadAllText((Join-Path $O.port 'vise-bundle.json')) | ConvertFrom-Json).version)" } catch { }
-    if ($v -ne '0.9.7') { Say "Your VISE is $v. AtlasVI was only tested with VISE 0.9.7." 'Yellow' } }
-    $t = if ($Again) { 'Your port is a new one: getting a copy of it ready' } else { 'First start: getting a copy of your port ready' }; Report 'busy' "$t (about 600 MB)..."; Say "$t, without your mods (about 600 MB)..."
-    foreach ($f in $vise + $game) {
+    foreach ($f in $ViseMust) { if (-not (Test-Path -LiteralPath (Join-Path $O.port $f))) { Stop-Here 'VISE is not in your port yet, and AtlasVI needs it. Get it from github.com/letilav0/VISE, put it in as its page says, then open AtlasVI again.' } }
+    $v = Vise-Version $O.port; if ($Tried -notcontains $v) { Say "Your VISE is $v. AtlasVI was only tested with VISE $($Tried -join ' and ')." 'Yellow' } }
+    if ($NewVise) { $game = @(); $t = "Your port has a newer VISE ($v), AtlasVI takes it along"; Report 'busy' "$t..."; Say "$t..." } else {
+    $t = if ($Again) { 'Your port is a new one: getting a copy of it ready' } else { 'First start: getting a copy of your port ready' }; Report 'busy' "$t (about 600 MB)..."; Say "$t, without your mods (about 600 MB)..." }
+    foreach ($f in $vise + $game) { # vise-bundle.json is the last of VISE: a copy that broke off is made again at the next start
         $from = Join-Path $O.port $f; $to = Join-Path $Here $f; if (-not (Test-Path -LiteralPath $from)) { continue }
         if (Test-Path -LiteralPath $from -PathType Container) { [void](robocopy.exe $from $to $(if ($game -contains $f) { '/MIR' } else { '/E' }) /MT:8 /R:1 /W:1 /NJH /NJS /NFL /NDL /NP); if ($LASTEXITCODE -ge 8) { Stop-Here "This could not be copied from your port: $f. Is the disk full?" } }
         else { [void](New-Item -ItemType Directory -Force (Split-Path -Parent $to)); Copy-Item -LiteralPath $from -Destination "$to.part" -Force; Move-Item -LiteralPath "$to.part" -Destination $to -Force }
     }
+    if ($NewVise) { return }
     $ini = Join-Path $Here 'vise.ini'; if (-not (Test-Path -LiteralPath $ini)) { [IO.File]::WriteAllText($ini, "[vise]`r`nenable_overlay = true`r`ntick_hz = 60`r`ngame_tick = frame`r`nlog_level = info`r`nenable_luau_watch = true`r`n`r`n[luau]`r`nmax_scripts = 32`r`n") }
     foreach ($n in $Ports) { if ($n -ne $prog) { Remove-Item -LiteralPath (Join-Path $Here $n) -Force -ErrorAction SilentlyContinue } }; [IO.File]::WriteAllText((Join-Path $Here 'port.txt'), $mark)
     Say 'The copy is ready.' 'Green'
@@ -165,6 +173,17 @@ function Clear-Live($M) { # what was built while the game ran: the map has it al
 function Keep-Notes([string]$From, [string]$To) { # what the map's builder said at every Build of this game: Clear-Live takes the rest away
     try { foreach ($b in @(Get-ChildItem -LiteralPath $From -Directory -ErrorAction Stop)) { foreach ($f in 'build.log', 'steps.txt') { $q = Join-Path $b.FullName $f; if (Test-Path -LiteralPath $q) { $t = Join-Path $To "builds\$($b.Name)"; [void](New-Item -ItemType Directory -Force $t); Copy-Item -LiteralPath $q $t -ErrorAction SilentlyContinue } } } } catch { }
 }
+# Only one editor at a time, also when there are two copies of AtlasVI on the PC: two of them could save over each other, and two games need more memory than most PCs have.
+function Open-Games { Get-Process -Name vodka, vodka-continued, vodka-test, game_scarlett_master -ErrorAction SilentlyContinue }
+function Stop-Open($Games) { # says which one it is: a game that lies beside this script's twin was started by AtlasVI
+    $ours = @($Games | Where-Object { $_.Path -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $_.Path) 'atlas.ps1')) })
+    Stop-Here $(if ($ours.Count) { 'AtlasVI is open already. Only one editor can run at a time: go back to its game, or close it first.' } else { 'A game is still open. Close it first, then try again.' })
+}
+function Take-Turn { # one start at a time. Both files stay open as long as this start lives: one belongs to this copy, the other one to all copies on the PC
+    $script:Opening = @(); [void](New-Item -ItemType Directory -Force $Rooms)
+    foreach ($f in (Join-Path $Here 'open.lock'), (Join-Path $Rooms 'open.lock')) { try { $script:Opening += [IO.File]::Open($f, 'OpenOrCreate', 'Write', 'None') } catch { Stop-Here 'AtlasVI is already opening a map. Wait for its game, or close its window first.' } }
+}
+function End-Turn { foreach ($f in $script:Opening) { $f.Dispose() }; $script:Opening = @() }
 function Free-Room([string]$Room) { # true when no other start uses this copy of the saves
     $u = "$Room.used"; if (-not (Test-Path -LiteralPath $u)) { return $true }; try { [IO.File]::Open($u, 'Open', 'Write', 'None').Dispose(); return $true } catch { return $false }
 }
@@ -232,9 +251,7 @@ Write-Host ''
 try {
     if ($After) { Say 'One moment, the game closes first...'; Wait-Process -Id $After -Timeout 60 -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
     # 1. Is anything in the way?
-    $open = Get-Process -Name vodka, vodka-continued, vodka-test, game_scarlett_master -ErrorAction SilentlyContinue
-    if ($open -and -not $Check) { Stop-Here 'A game is still open. Close it first, then open this door again.' }
-    if (-not $Check) { try { $script:Opening = [IO.File]::Open((Join-Path $Here 'open.lock'), 'OpenOrCreate', 'Write', 'None') } catch { Stop-Here 'AtlasVI is already opening a map. Wait for its game, or close its window first.' } } # one start at a time
+    if (-not $Check) { $open = Open-Games; if ($open) { Stop-Open $open }; Take-Turn }
     $mine = $env:ATLASVI_MY_LOCK -eq '1' # the lock may be held for the person who plays
     if ((Test-Path $Lock) -and -not $Test -and -not $Check -and -not $mine) { Stop-Here 'A test is running (door\test.lock). Try again when it is over.' }
     $loader = Get-Item -LiteralPath (Join-Path $Here 'plugins\AtlasVILoader.asi') -ErrorAction SilentlyContinue; $tell = 'ATLASVI_LOADER' # AtlasVI Loader, the plugin that loads a map: it reads ATLASVI_LOADER_LIST and so on
@@ -249,6 +266,7 @@ try {
     if (-not $Check) { # the copy follows the port: who changes to another one gets it here too. A copy that was put here by hand (no port.txt) stays
         $was = Join-Path $Here 'port.txt'; $now = Port-Mark $o.port
         if (-not (Port-Program $Here)) { Fill-Door $o } elseif ($now -and (Test-Path -LiteralPath $was) -and [IO.File]::ReadAllText($was).Trim() -ne $now) { Fill-Door $o -Again }
+        if ((Test-Path -LiteralPath $was) -and (Newer-Vise $o)) { Fill-Door $o -NewVise }
     }
     $prog = Port-Program $Here
     foreach ($f in $(if ($prog) { $prog } else { 'vodka-continued.exe' }), 'plugins\IslandSculptor.asi') {
@@ -302,18 +320,23 @@ try {
         }
     }
     # The map's files, the editor's blank road pieces and the Library's houses, side by side: links to the same files, so they take no room. Nothing in the map's own folder changes.
-    $stream = Join-Path $m.world 'stream'; $heights = Join-Path $m.world 'heights.txt'; $strips = $null
+    $stream = Join-Path $m.world 'stream'; $heights = Join-Path $m.world 'heights.txt'; $strips = $null; $solids = $null
     $pieces = Join-Path (Split-Path -Parent $Here) 'Building Kit\Road pieces'
     if (-not (Test-Path -LiteralPath (Join-Path $pieces 'strips.txt'))) { # made together with the ground: its ground.ini says where
         $g = Join-Path (Split-Path -Parent $Here) 'Building Kit\Ground\ground.ini'
         if (Test-Path -LiteralPath $g) { foreach ($l in [IO.File]::ReadAllLines($g)) { if ($l -match '^\s*roads\s*=\s*(.+?)\s*$') { $pieces = [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent $g), $Matches[1])) } } }
     }
     $more = @(); $road = Join-Path $pieces 'strips.txt'; if (Test-Path -LiteralPath $road) { $more += $pieces }
-    $houses = Join-Path (Split-Path -Parent $Here) 'Building Kit\House pieces'; if (Test-Path -LiteralPath (Join-Path $houses 'lines.txt')) { $more += $houses } # whole houses for the Library, on every map
+    $houses = Join-Path (Split-Path -Parent $Here) 'Building Kit\House pieces'; if ($Test -and $env:ATLASVI_TEST_HOUSES) { $houses = $env:ATLASVI_TEST_HOUSES }; if (Test-Path -LiteralPath (Join-Path $houses 'lines.txt')) { $more += $houses } # whole houses for the Library, on every map
     if ($more.Count) {
         Add-Type -TypeDefinition $Joiner; $to = Join-Path $Here ('joined\' + ($m.name -replace '[^\w \-]', '_')); $n = [AtlasJoin]::Join($stream, ($more -join '|'), (Join-Path $to 'stream'))
         if ($n -ge 0) { [AtlasJoin]::Lines($heights, ($more -join '|'), (Join-Path $to 'heights.txt')); $stream = Join-Path $to 'stream'; $heights = Join-Path $to 'heights.txt'; if ($more[0] -eq $pieces) { $strips = $road }; Say "Road pieces and houses are ready ($n files put in place)" }
         else { Say 'The road pieces and houses cannot stand beside this map (another drive?). Roads are drawn by the editor only.' 'Yellow' }
+        # the unseen, solid twins of the road pieces: they make roads and bridges firm. They come with the houses; made by an older version they lie in a folder of their own
+        $firm = Join-Path $houses 'solids.txt'
+        $solid = Join-Path (Split-Path -Parent $Here) 'Building Kit\Road solids'; $add = Join-Path $solid 'addon'
+        if ($strips -and ($more -contains $houses) -and (Test-Path -LiteralPath $firm)) { $solids = $firm; Say 'Roads and bridges are solid' }
+        elseif ($strips -and (Test-Path -LiteralPath (Join-Path $solid 'solids.txt')) -and (Test-Path -LiteralPath $add) -and [AtlasJoin]::Join($add, $add, (Join-Path $stream 'addon')) -ge 0) { $solids = Join-Path $solid 'solids.txt'; Say 'Roads and bridges are solid' }
     }
     [IO.File]::WriteAllText((Join-Path $Here 'vise-vfs.ini'), "[vfs]`r`nstream_dir = `"$stream`"`r`n")
     # 3. A copy of the port's saves and settings, for this one game only.
@@ -339,6 +362,7 @@ try {
     Set-Item "Env:${tell}_LIST" $heights
     $py = Find-Python; if ($py) { $env:ATLASVI_PYTHON = $py } else { Remove-Item Env:ATLASVI_PYTHON -ErrorAction SilentlyContinue } # for the Build button
     if ($strips) { $env:ATLASVI_STRIPS = $strips } else { Remove-Item Env:ATLASVI_STRIPS -ErrorAction SilentlyContinue }
+    if ($solids) { $env:ATLASVI_ROAD_SOLIDS = $solids } else { Remove-Item Env:ATLASVI_ROAD_SOLIDS -ErrorAction SilentlyContinue }
     Remove-Item "Env:${tell}_POOLS", "Env:${tell}_BARE_MAP" -ErrorAction SilentlyContinue
     if ($m.pools) { Set-Item "Env:${tell}_POOLS" $m.pools }
     if ($m.bare) { Set-Item "Env:${tell}_BARE_MAP" '2' }
@@ -349,6 +373,7 @@ try {
     if ($Test) { Copy-Item (Join-Path $Here $prog) $exe -Force }
     if (Test-Path -LiteralPath $stream) { Report 'busy' "Reading your map's files..."; try { if (-not ('AtlasRead' -as [type])) { Add-Type -TypeDefinition $Reader }; $w = [Diagnostics.Stopwatch]::StartNew(); $n = [AtlasRead]::Once($stream); Say ("Your map's files are read ({0} in {1:n1} s)" -f $n, $w.Elapsed.TotalSeconds) } catch { Say "The map's files could not be read ahead: $($_.Exception.Message)" 'Yellow' } }
     Remove-Item (Join-Path $Here 'vise.log') -ErrorAction SilentlyContinue
+    $open = Open-Games; if ($open) { Return-Port; Clear-Live $m; Stop-Open $open } # opened while this map was being made ready
     $p = Start-Process -FilePath $exe -ArgumentList 'run', ('"' + $game + '"'), '--execute', '--', '-skipToIIS' -WorkingDirectory $Here -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $logs 'vodka.log') -RedirectStandardError (Join-Path $logs 'vodka-err.log')
     [void]$p.Handle   # so that the exit code can be read later
@@ -378,7 +403,7 @@ try {
         $to = [IO.File]::ReadAllText($next).Trim(); Remove-Item -LiteralPath $next -ErrorAction SilentlyContinue; $q = Read-Map $to
         if ($q.why) { Stop-Here $q.why } else {
             Say "On to $($q.name)..." 'Green'; Report 'busy' "On to $($q.name)..."; Start-Sleep -Seconds 2
-            if ($script:Opening) { $script:Opening.Dispose(); $script:Opening = $null }; $again = @{ Map = $to; Paths = $Paths }; if ($Status) { $again.Status = $Status }; if ($Test) { $again.Test = $true; if ($env:SCULPTOR_EDITS) { $env:SCULPTOR_EDITS += '-2' } }; & $MyInvocation.MyCommand.Path @again; exit $LASTEXITCODE
+            End-Turn; $again = @{ Map = $to; Paths = $Paths }; if ($Status) { $again.Status = $Status }; if ($Test) { $again.Test = $true; if ($env:SCULPTOR_EDITS) { $env:SCULPTOR_EDITS += '-2' } }; & $MyInvocation.MyCommand.Path @again; exit $LASTEXITCODE
         }
     }
     if ($code -eq 0 -or $null -eq $code) { Report 'done' $m.name } else { Report 'stop' "The game stopped by itself. The notes about it are in $logs" }

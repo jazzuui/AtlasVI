@@ -117,7 +117,7 @@ bool never_here(uint32_t name) noexcept { for (const uint32_t n : kNeverHere) if
 // The names that were refused, each noted once: so the log can say which ones they were (as numbers), should something of the game's own be missed.
 std::atomic<uint32_t> g_refused[48]{};
 void note_refused(uint32_t name) noexcept { for (auto& r : g_refused) { uint32_t was = 0; if (r.load(std::memory_order_relaxed) == name || r.compare_exchange_strong(was, name) || was == name) return; } }
-uint32_t on_start_script(uint32_t name, const void* args, uint32_t count) noexcept { if (g_empty_world.load(std::memory_order_acquire) || never_here(name)) { ++g_not_started; note_refused(name); return 0; } g_last_start.store(g_bare_ticks.load(std::memory_order_relaxed), std::memory_order_relaxed); return g_start_script(name, args, count); }
+uint32_t on_start_script(uint32_t name, const void* args, uint32_t count) noexcept { if (missions::held_back(name)) return 0; if (!missions::let_in(name) && g_bare_map && (g_empty_world.load(std::memory_order_acquire) || never_here(name))) { ++g_not_started; note_refused(name); if (missions::g_clean) missions::g_held.fetch_add(1, std::memory_order_relaxed); return 0; } g_last_start.store(g_bare_ticks.load(std::memory_order_relaxed), std::memory_order_relaxed); return g_start_script(name, args, count); }
 void tell_refused(Plugin* p)
 {
     static size_t told = 0; char t[640]; int n = 0; size_t k = told;
@@ -777,7 +777,7 @@ void on_update() noexcept
 // "atlasvi:bare" from the map's script: the player stands in the map now.
 void VISE_CALL on_bare(void* user, vise_str_view_t, vise_str_view_t)
 {
-    g_empty_world.store(true, std::memory_order_release);
+    g_empty_world.store(true, std::memory_order_release); missions::g_arrived.store(true, std::memory_order_release);
     static int tried = 0; Plugin* const p = static_cast<Plugin*>(user);
     if (!p || tried > 3 || g_mods_way.load(std::memory_order_relaxed)) return;
     if (learn_mods_way(p->host)) log(p, VISE_LOG_INFO, "bare map: a mod's own call of a native is told from the game's");
@@ -785,7 +785,8 @@ void VISE_CALL on_bare(void* user, vise_str_view_t, vise_str_view_t)
 }
 bool start_bare(Plugin* p, const vise_host_api_v1* host)
 {
-    g_base = p->base; if (!hook_starts(host) || !host->subscribe_event || host->subscribe_event(host->ctx, view("atlasvi:bare"), &on_bare, p, &g_bare_hook) != VISE_OK) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S SCENES CANNOT BE HELD BACK");
+    g_base = p->base; if (missions::g_clean) g_empty_world.store(true, std::memory_order_release); // a clean map: as if the player stood in it already
+    if (!hook_starts(host) || !host->subscribe_event || host->subscribe_event(host->ctx, view("atlasvi:bare"), &on_bare, p, &g_bare_hook) != VISE_OK) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S SCENES CANNOT BE HELD BACK");
     if (host->size < offsetof(vise_host_api_v1, emit_event) + sizeof(host->emit_event) || !host->emit_event || !host->subscribe_event || host->subscribe_event(host->ctx, view("atlasvi:swap"), &on_swap, p, &g_swap_hook) != VISE_OK) log(p, VISE_LOG_WARN, "bare map: AtlasVI's built ground cannot be shown while the game runs");
     if (!hook_car_places(host)) log(p, VISE_LOG_WARN, "bare map: THE OLD PARKING PLACES CANNOT BE SWITCHED OFF");
     if (!hook_areas(host)) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S FORBIDDEN AREAS CANNOT BE SWITCHED OFF");

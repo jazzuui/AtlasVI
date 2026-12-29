@@ -836,10 +836,11 @@ int main()
             CHECK(id == 0xABCD1234 && n == 2 && second_point[0] == 115.f && second_point[9] == 124.f); CHECK(w.swap(&pointer, false) && pointer == &theirs && !w.swap(&pointer, false));
             atlasvi::WaveList bad; CHECK(!bad.read(f.data(), f.size() - 1) && bad.count() == 0); wave(1, 4, 2); CHECK(!bad.read(f.data(), f.size()) && !bad.swap(&pointer, true) && pointer == &theirs); wave(1, 3, 2); const float nan = NAN; std::memcpy(f.data() + 20 + 0x60 + 8, &nan, 4); (void)nan;
         }
-        { // a scene of the old land's sea never starts, others do until the player stands in the map
+        { // on a bare map a scene of the old land's sea never starts, others do until the player stands in the map; on any other map every one of them starts
             const auto was_start = g_start_script; static uint32_t asked = 0; g_start_script = [](uint32_t name, const void*, uint32_t) -> uint32_t { asked = name; return 7; }; const uint32_t before = g_not_started.load();
+            const bool was_bare = g_bare_map; g_bare_map = false; g_empty_world = true; CHECK(on_start_script(0x315C957C, nullptr, 0) == 7 && asked == 0x315C957C && g_not_started.load() == before); g_empty_world = false; asked = 0; g_bare_map = true;
             CHECK(on_start_script(0x315C957C, nullptr, 0) == 0 && asked == 0 && on_start_script(0x11111111, nullptr, 0) == 7 && asked == 0x11111111 && g_not_started.load() == before + 1);
-            g_empty_world = true; asked = 0; CHECK(on_start_script(0x11111111, nullptr, 0) == 0 && asked == 0 && g_not_started.load() == before + 2); g_empty_world = false; g_start_script = was_start;
+            g_empty_world = true; asked = 0; CHECK(on_start_script(0x11111111, nullptr, 0) == 0 && asked == 0 && g_not_started.load() == before + 2); g_empty_world = false; g_start_script = was_start; g_bare_map = was_bare;
         }
         { // the squares of the sea: fifteen numbers, looked at first, moved and put back
             for (const uint64_t pg : {0x05132000ull, 0x04E5F000ull, 0x02624000ull, 0x05087000ull, 0x055B3000ull, 0x06164000ull}) CHECK(VirtualAlloc(room + pg, 0x1000, MEM_COMMIT, PAGE_READWRITE));
@@ -1043,6 +1044,150 @@ int main()
         const HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD g = 0; WriteFile(h, ini, static_cast<DWORD>(std::strlen(ini)), &g, nullptr); CloseHandle(h);
         CHECK(setting("list", out, 1024, true) == folder.size() + 26 && folder + L"..\\mods\\my map\\heights.txt" == out && setting("places", out, 1024, true) == 8 && !std::wcscmp(out, L"E:\\p.txt") && setting("bare_map", out, 8, false) == 1 && out[0] == L'2' && setting("pools", out, 1024, true) == 0);
         SetEnvironmentVariableW(L"ATLASVI_LOADER_LIST", L"E:\\other.txt"); CHECK(setting("list", out, 1024, true) == 12 && !std::wcscmp(out, L"E:\\other.txt")); SetEnvironmentVariableW(L"ATLASVI_LOADER_LIST", nullptr); DeleteFileW(file.c_str());
+    }
+    { // the old land's own sounds: the list of its sound areas, and how a frame goes through it
+        const size_t n = std::size(sounds::kAreas); CHECK(n > 10000 && n < 12000); bool rising = true; for (size_t i = 1; i < n; ++i) rising = rising && sounds::kAreas[i - 1] < sounds::kAreas[i]; CHECK(rising);
+        CHECK(std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0xED035B3Au) && std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0x0F99B857u)); // one the game's own scripts switch, and the strip along a road where a motor was heard
+        CHECK(!std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0xDFCFD657u)); // as big as the world: stays
+        CHECK(sounds::step(0, 300, 1000) == 300 && sounds::step(900, 300, 1000) == 1000 && sounds::step(1000, 300, 1000) == 1000 && sounds::step(5, 0, 10) == 5);
+        sounds::read(L"on"); CHECK(sounds::g_keep); sounds::read(L""); CHECK(!sounds::g_keep); sounds::read(L"off"); CHECK(!sounds::g_keep);
+    }
+    { // the old land without its missions ("missions = off")
+        { // "the player is playing" is said twice after the arrival: a second later, and eight seconds after that; never before, never a third time
+            missions::Playing s; int said = 0, first = -1, second = -1; for (int t = 0; t < 10; ++t) CHECK(!missions::playing_step(s, t, false));
+            for (int t = 10; t < 60; ++t) if (missions::playing_step(s, t, true)) { ++said; (said == 1 ? first : second) = t; } CHECK(said == 2 && first == 11 && second == 19);
+            const bool sc = missions::g_scene, cl = missions::g_clean; missions::g_clean = true; missions::read_scene(L"off"); CHECK(!missions::let_in(missions::kLoadInScene)); missions::read_scene(L"on"); CHECK(missions::let_in(missions::kLoadInScene)); missions::g_scene = sc; missions::g_clean = cl;
+        }
+        { // on a clean map the scene after loading is let in, and only that; on any other map nothing is
+            const bool was = missions::g_clean; missions::g_clean = true; CHECK(missions::let_in(missions::kLoadInScene) && !missions::let_in(0x8A6A62BF) && !missions::let_in(0));
+            missions::g_clean = false; CHECK(!missions::let_in(missions::kLoadInScene)); missions::g_clean = was;
+            CHECK(!missions::is_one(missions::kLoadInScene)); // it is no mission: "missions off" does not hold it back either
+        }
+        { // the game's word about the save's story: only the category "story", only a number from 0 to 100
+            float v = -1.0f; uint64_t a[2] = {missions::kStory, 0}; const float full = 100.0f, half = 50.49f, over = 100.5f, nan = std::nanf("");
+            std::memcpy(&a[1], &full, 4); CHECK(missions::story_of(a, 2, v) && v == 100.0f); std::memcpy(&a[1], &half, 4); CHECK(missions::story_of(a, 2, v) && v > 50.48f && v < 50.50f);
+            a[0] = 0xAE6E9C22AE6E9C22ull; CHECK(missions::story_of(a, 2, v)); // the game hands the name over doubled: the lower half counts
+            a[0] = 0x9CF7E52D; CHECK(!missions::story_of(a, 2, v)); a[0] = missions::kStory; CHECK(!missions::story_of(a, 1, v) && !missions::story_of(a, -1, v) && !missions::story_of(nullptr, 2, v));
+            std::memcpy(&a[1], &over, 4); CHECK(!missions::story_of(a, 2, v)); std::memcpy(&a[1], &nan, 4); CHECK(!missions::story_of(a, 2, v));
+        }
+        { // a map says both settings itself, in its list; a K line behind them keeps them; anything else behind the S is not understood
+            std::vector<uint64_t> a, b, c; std::vector<SolidBox> sb; std::vector<PlacementBox> pb; OwnMap own;
+            const char list[] = "# words\nS missions off\nS clean 1\nK -100 -100 100 100\n"; CHECK(parse(list, sizeof list - 1, a, b, sb, pb, c, &own) == 0 && own.no_missions && own.clean && own.known);
+            OwnMap plain; const char none[] = "K -100 -100 100 100\n"; CHECK(parse(none, sizeof none - 1, a, b, sb, pb, c, &plain) == 0 && !plain.no_missions && !plain.clean);
+            OwnMap odd; const char wrong[] = "S missions on\nS clean\nS clean 12\nS\n"; CHECK(parse(wrong, sizeof wrong - 1, a, b, sb, pb, c, &odd) == 4 && !odd.no_missions && !odd.clean);
+            CHECK(parse(list, sizeof list - 1, a, b, sb, pb, c) == 3); // without a map to tell it to (an older reader of the list): three lines it does not know, and it goes on
+        }
+        using namespace missions;
+        // the list: in rising order, no name twice, 251 of them (145 missions and 106 lead-ins)
+        CHECK(std::size(kPrograms) == 251); bool rising = true; for (size_t i = 1; i < std::size(kPrograms); ++i) rising = rising && kPrograms[i - 1] < kPrograms[i]; CHECK(rising);
+        CHECK(is_one(kPrograms[0]) && is_one(kPrograms[250]) && is_one(kPrograms[125]) && !is_one(0) && !is_one(kPrograms[0] - 1) && !is_one(kPrograms[250] + 1));
+        CHECK(!is_one(0x5B5EEFFE) && !is_one(0x9866AF61) && !is_one(0x074C5C69) && !is_one(0x315C957C)); // the main script, the shops, the story's housekeeping, a scene of the street
+        // held back only with the setting
+        const bool was_off = g_off; const uint32_t held0 = g_held.load();
+        g_off = false; CHECK(!held_back(kPrograms[3]) && g_held.load() == held0);
+        read(L"off"); CHECK(g_off && held_back(kPrograms[3]) && g_held.load() == held0 + 1 && !held_back(0x5B5EEFFE) && g_held.load() == held0 + 1);
+        read(L"on"); CHECK(!g_off); read(L"0"); CHECK(g_off); read(L""); CHECK(!g_off); read(L"none"); CHECK(g_off); read(L"no"); CHECK(g_off);
+        // the start by name: a mission answers "no thread" and the game is not asked; anything else goes to the game, also the two scenes a bare map never starts
+        static uint32_t asked; asked = 0; const auto was_start = bare::g_start_script; bare::g_start_script = [](uint32_t name, const void*, uint32_t) -> uint32_t { asked = name; return 77; };
+        const bool was_bare = g_bare_map; g_bare_map = false;
+        CHECK(bare::on_start_script(kPrograms[10], nullptr, 0) == 0 && asked == 0);
+        CHECK(bare::on_start_script(0x9866AF61, nullptr, 0) == 77 && asked == 0x9866AF61 && bare::on_start_script(0x315C957C, nullptr, 0) == 77 && asked == 0x315C957C);
+        g_off = false; CHECK(bare::on_start_script(kPrograms[10], nullptr, 0) == 77 && asked == kPrograms[10]); // without the setting a mission starts
+        // a clean map counts every start it holds back (for the start that waits); a bare map that is not clean does not
+        g_bare_map = true; const bool was_world = bare::g_empty_world.exchange(true); g_clean = true; const uint32_t held1 = g_held.load(); CHECK(bare::on_start_script(0x9866AF61, nullptr, 0) == 0 && g_held.load() == held1 + 1);
+        g_clean = false; CHECK(bare::on_start_script(0x9866AF61, nullptr, 0) == 0 && g_held.load() == held1 + 1); bare::g_empty_world.store(was_world);
+        g_bare_map = was_bare; bare::g_start_script = was_start; g_held = held0;
+        // the marks: a place of the mission type is hidden when the script sets a flag of it or switches it on, and cannot be shown again; other places are left alone
+        static uint64_t hidden_place, hidden_how; static int hides, flags; hides = flags = 0;
+        static uint64_t type_asked; type_asked = 0; g_is_of = [](bare::NativeCall* c) { type_asked = c->args[1]; c->answers[0] = (c->args[0] & 0xFFFFFFFF) == 0x5AE70594 && c->args[1] == 0xBD255B9F ? 0x7FF800000001 : 0x7FF800000000; }; // one byte of the answer counts
+        g_set_hidden = [](bare::NativeCall* c) { ++hides; hidden_place = c->args[0]; hidden_how = c->args[1]; };
+        g_set_flag = [](bare::NativeCall*) { ++flags; }; g_set_active = g_set_flag;
+        g_marks = true; const uint32_t hidden0 = g_hidden.load();
+        uint64_t a[2] = {0x11D92B355AE70594, 8}, r[2]{}; bare::NativeCall c{a, r, 2, 0};
+        on_set_flag(&c); CHECK(flags == 1 && hides == 1 && hidden_place == 0x11D92B355AE70594 && hidden_how == 1 && g_hidden.load() == hidden0 + 1); // the place as the script named it, upper half and all
+        a[0] = 0x2EF99CD1; on_set_flag(&c); CHECK(flags == 2 && hides == 1); // a place of another type: not touched
+        a[0] = 0x5AE70594; a[1] = 1; on_set_active(&c); CHECK(flags == 3 && hides == 2);
+        a[1] = 0; on_set_hidden(&c); CHECK(hides == 3 && hidden_how == 1 && a[1] == 1); // "show it again" becomes "hide it"
+        a[0] = 0x2EF99CD1; a[1] = 0; on_set_hidden(&c); CHECK(hides == 4 && hidden_how == 0 && a[1] == 0);
+        g_marks = false; a[0] = 0x5AE70594; a[1] = 0; on_set_hidden(&c); CHECK(hides == 5 && hidden_how == 0); on_set_flag(&c); CHECK(hides == 5 && flags == 4); // not in place: as the game does it
+        bare::NativeCall name_asked{a, r, -1, 0}; g_marks = true; on_set_flag(&name_asked); on_set_hidden(&name_asked); CHECK(hides == 6 && hidden_how == 0 && flags == 5); // the question for the native's own name carries no place
+        CHECK(type_asked == 0xBD255B9F && is_of(0x5AE70594, 0xBD255B9F) && !is_of(0x5AE70594, 0x4455E100) && !is_of(0x2EF99CD1, 0xBD255B9F)); g_is_of = nullptr; CHECK(!is_of(0x5AE70594, 0xBD255B9F)); // without the native nothing is a mission's place
+        // a clean map: every place is hidden but the player's own cars, whatever its type
+        g_marks = true; g_clean = true; g_is_of = [](bare::NativeCall* c) { c->answers[0] = 0; }; g_kind_of = [](bare::NativeCall* c) { c->answers[0] = (c->args[0] & 0xFFFFFFFF) == 0x0D37D8C8 ? 10 : (c->args[0] & 0xFFFFFFFF) == 0x2EF99CD1 ? 3 : 0; };
+        const int hides0 = hides; a[0] = 0x2EF99CD1; a[1] = 8; on_set_flag(&c); CHECK(hides == hides0 + 1 && hidden_place == 0x2EF99CD1 && hidden_how == 1);
+        a[0] = 0x0D37D8C8; on_set_flag(&c); CHECK(hides == hides0 + 1); a[1] = 0; on_set_hidden(&c); CHECK(hides == hides0 + 2 && hidden_how == 0); // one of the player's cars: shown as the game says
+        a[0] = 0xE2AD4E4C; a[1] = 0; on_set_hidden(&c); CHECK(hides == hides0 + 3 && hidden_how == 1); // a place of no kind: hidden too
+        g_kind_of = nullptr; a[0] = 0x2EF99CD1; a[1] = 0; on_set_hidden(&c); CHECK(hides == hides0 + 4 && hidden_how == 0); // without the native nothing is touched
+        g_clean = false; g_is_of = nullptr;
+        g_marks = false; g_set_hidden = nullptr; g_set_flag = nullptr; g_set_active = nullptr; g_hidden = hidden0;
+        // the big map's rows: "Story" is taken out, the rows behind it move up; the last row is never taken
+        alignas(8) uint8_t list[0x28 + 4 * 8]{}; const uint32_t names[8] = {0x1458B7E2, 0x4A49FFAF, 0xC0755247, 0x573A3700, 0xA72CADE0, 0xC7F1B067, 0x438A83E9, 0xF9F36253};
+        const auto fresh = [&](uint32_t count, uint32_t size) { std::memset(list, 0, sizeof list); std::memcpy(list + 8, &count, 4); std::memcpy(list + 0x10, &size, 4); std::memcpy(list + 0x28, names, sizeof names); };
+        const auto count_of = [&] { uint32_t v; std::memcpy(&v, list + 8, 4); return v; }; const auto name_of = [&](int i) { uint32_t v; std::memcpy(&v, list + 0x28 + 4 * i, 4); return v; };
+        fresh(8, 4); CHECK(drop_row(list, kStoryRow) && count_of() == 7 && name_of(0) == 0x1458B7E2 && name_of(1) == 0xC0755247 && name_of(6) == 0xF9F36253);
+        CHECK(!drop_row(list, kStoryRow) && count_of() == 7); // gone already
+        fresh(1, 4); std::memcpy(list + 0x28, &names[1], 4); CHECK(!drop_row(list, kStoryRow) && count_of() == 1); // the only row: it stays
+        fresh(2, 4); CHECK(drop_row(list, kStoryRow) && count_of() == 1 && name_of(0) == 0x1458B7E2);
+        fresh(8, 8); CHECK(!drop_row(list, kStoryRow) && count_of() == 8); fresh(65, 4); CHECK(!drop_row(list, kStoryRow)); CHECK(!drop_row(nullptr, kStoryRow)); // a list of something else, an absurd one, none
+        static uint8_t* the_list; the_list = list; g_roots = [](bare::NativeCall* c) { if (c->arg_count >= 0) c->answers[0] = reinterpret_cast<uint64_t>(the_list); }; fresh(8, 4); const uint32_t rows0 = g_rows.load();
+        uint64_t ra[1]{}, rr[2]{}; bare::NativeCall rc{ra, rr, 0, 1}; missions::on_roots(&rc); CHECK(count_of() == 7 && g_rows.load() == rows0 + 1); missions::on_roots(&rc); CHECK(count_of() == 7 && g_rows.load() == rows0 + 1);
+        fresh(8, 4); bare::NativeCall rn{ra, rr, -1, 1}; rr[0] = 0; missions::on_roots(&rn); CHECK(count_of() == 8); // the question for the native's name: the list is not looked at
+        g_roots = nullptr; g_rows = rows0;
+        // the black pictures the game's scripts ask for: read from the game's own list
+        const uint64_t was = bare::g_base; auto* const room = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x0AC00000, MEM_RESERVE, PAGE_NOACCESS)); CHECK(room != nullptr); bare::g_base = reinterpret_cast<uint64_t>(room);
+        CHECK(VirtualAlloc(room + 0x0A9EC000, 0x1000, MEM_COMMIT, PAGE_READWRITE));
+        uint32_t found[4]{}; CHECK(black_pictures(found, 4) == 0); // no lists yet
+        static uint8_t lists[0x40], groups[2 * 0x190]; std::memset(lists, 0, sizeof lists); std::memset(groups, 0xFF, sizeof groups);
+        const auto put = [](uint8_t* p, size_t o, auto v) { std::memcpy(p + o, &v, sizeof v); };
+        put(room, 0x0A9EC928, static_cast<const uint8_t*>(lists)); put(lists, 0x30, uint32_t{2}); CHECK(black_pictures(found, 4) == 0); // the groups are not there yet
+        put(lists, 0x38, static_cast<const uint8_t*>(groups)); CHECK(black_pictures(found, 4) == 0); // nothing asked for
+        groups[3] = 0; put(groups, 16 + 3 * 0x18, uint32_t{7}); put(groups, 16 + 3 * 0x18 + 4, uint32_t{0x23CFA1D9});
+        groups[0x190 + 15] = 2; put(groups, 0x190 + 16 + 15 * 0x18, uint32_t{7}); put(groups, 0x190 + 16 + 15 * 0x18 + 4, uint32_t{0xA577F7EA});
+        CHECK(black_pictures(found, 4) == 2 && found[0] == 0x23CFA1D9 && found[1] == 0xA577F7EA); CHECK(black_pictures(found, 1) == 1); // never more than there is room for
+        put(lists, 0x30, uint32_t{65}); CHECK(black_pictures(found, 4) == 0); put(lists, 0x30, uint32_t{2}); // a count that makes no sense
+        bare::g_base = was; VirtualFree(room, 0, MEM_RELEASE);
+        // the icons, looked over: which numbers are in use, a few at a time and once round at most; and what is hidden of what they mark
+        {
+            const uint64_t was2 = bare::g_base; auto* const room2 = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x0AC00000, MEM_RESERVE, PAGE_NOACCESS)); CHECK(room2 != nullptr); bare::g_base = reinterpret_cast<uint64_t>(room2);
+            CHECK(VirtualAlloc(room2 + 0x07BC6000, 0x1000, MEM_COMMIT, PAGE_READWRITE));
+            uint32_t numbers[8]{}, at_icon = 0; CHECK(icon_numbers(numbers, 8, at_icon) == 0); // no pool yet
+            static uint8_t pool[0x40], icons[0x150 * 5]; static uint32_t marks2[5]; std::memset(pool, 0, sizeof pool); std::memset(icons, 0, sizeof icons);
+            const auto put2 = [](uint8_t* p, size_t o, auto v) { std::memcpy(p + o, &v, sizeof v); };
+            put2(pool, 0, static_cast<const uint8_t*>(icons)); put2(pool, 8, uint32_t{0x150}); put2(pool, 0xC, uint32_t{5}); put2(pool, 0x28, static_cast<const uint32_t*>(marks2)); put2(pool, 0x30, uint32_t{0x80000000});
+            marks2[0] = 0x81000000; marks2[1] = 0x02000000; marks2[2] = 0x83000000; marks2[3] = 0x85000000; marks2[4] = 0x81000000; // 1: free
+            put2(icons, 0x140, uint32_t{0x001}); put2(icons + 0x150 * 2, 0x140, uint32_t{0x203}); put2(icons + 0x150 * 3, 0x140, uint32_t{0x399}); put2(icons + 0x150 * 4, 0x140, uint32_t{0x401}); // 3: another icon lives there by now
+            put2(room2, 0x07BC6828, static_cast<const uint8_t*>(pool));
+            CHECK(icon_numbers(numbers, 8, at_icon) == 3 && numbers[0] == 0x001 && numbers[1] == 0x203 && numbers[2] == 0x401 && at_icon == 0);
+            at_icon = 0; CHECK(icon_numbers(numbers, 2, at_icon) == 2 && at_icon == 3 && icon_numbers(numbers, 2, at_icon) == 1 && numbers[0] == 0x401 && at_icon == 0); // in two goes
+            put2(pool, 8, uint32_t{0x148}); at_icon = 0; CHECK(icon_numbers(numbers, 8, at_icon) == 0); put2(pool, 8, uint32_t{0x150}); // an icon of another size: another build of the game, hands off
+            bare::g_base = was2; VirtualFree(room2, 0, MEM_RELEASE);
+            static uint32_t hid[4]; static int hid_n; hid_n = 0;
+            vise_host_api_v1 vise{}; vise.invoke_native = [](void*, uint64_t name, vise_native_ctx_v1* c) -> vise_status_t {
+                if (name == 0x51) c->returns[0] = c->args[0] == 0x203 ? 0x0000000100000000ull | 0x5AE70594 : c->args[0] == 0x401 ? 0x2EF99CD1 : 0; // icon 1 marks no place
+                else if (name == 0x52) c->returns[0] = c->args[0] == 0x5AE70594 && c->args[1] == 0xBD255B9F;
+                else if (name == 0x53) { if (hid_n < 4) hid[hid_n] = static_cast<uint32_t>(c->args[0]); ++hid_n; CHECK(c->args[1] == 1); }
+                return VISE_OK; };
+            const Natives were = g_natives; g_natives.place_of = 0x51; g_natives.is_of = 0x52; g_natives.hide = 0x53;
+            const uint32_t three[3] = {0x001, 0x203, 0x401}; CHECK(sweep_marks(&vise, three, 3) == 1 && hid_n == 1 && hid[0] == 0x5AE70594); CHECK(sweep_marks(&vise, three, 0) == 0);
+            g_natives = were;
+        }
+        // a start that waits for a mission: what is done, second by second
+        Wait w1; for (int s = 0; s < 30; ++s) CHECK(wait_step(w1, s, 0, true, true, true) == 0); // nothing was held back: nothing is done, however long the pictures stay
+        Wait w2; int did = 0, when = -1; for (int s = 0; s < 30; ++s) { const int step = wait_step(w2, 100 + s, 1, s >= 3, true, false); if (step) { ++did; when = s; CHECK(step == 1); } }
+        CHECK(did == 1 && when == 10); // the loading picture goes once, after 8 seconds with the player's figure there
+        Wait w3; int backs = 0; for (int s = 0; s < 12; ++s) if (wait_step(w3, 200 + s, 1, true, false, true) == 2) ++backs; CHECK(backs == 2); // black: taken back after 5 seconds, and once more 5 seconds later
+        Wait w4; for (int s = 0; s < 4; ++s) CHECK(wait_step(w4, 300 + s, 1, true, false, true) == 0); CHECK(wait_step(w4, 304, 1, true, false, false) == 0);
+        for (int s = 0; s < 4; ++s) CHECK(wait_step(w4, 305 + s, 1, true, false, true) == 0); // a black picture of a few seconds is the game's own business, and each is counted anew
+        Wait w5; CHECK(wait_step(w5, 400, 1, true, false, false) == 0); int late = 0; for (int s = 0; s < 20; ++s) late += wait_step(w5, 470 + s, 1, true, false, true); CHECK(late == 0); // more than a minute after: not ours
+        CHECK(wait_step(w5, 500, 2, true, false, true) == 0); int again = 0; for (int s = 1; s < 6; ++s) again += wait_step(w5, 500 + s, 2, true, false, true) == 2; CHECK(again == 1); // another mission held back: watched again
+        Wait w7{3, 2}; int quick = 0, when7 = -1, backs7 = 0; for (int s = 0; s < 6; ++s) if (wait_step(w7, 700 + s, 1, true, true, false) == 1) { ++quick; when7 = s; } for (int s = 6; s < 11; ++s) backs7 += wait_step(w7, 700 + s, 1, true, false, true) == 2;
+        CHECK(quick == 1 && when7 == 2 && backs7 == 2); // a clean map: 3 seconds of loading picture, 2 of black
+        // the figure on a clean map: held from the moment it is there, again and again, let go once when the map's script says the player has arrived
+        Hold h1; CHECK(hold_step(h1, 0, false, false) == 0 && hold_step(h1, 1, true, false) == 1 && hold_step(h1, 2, true, false) == 1 && hold_step(h1, 3, true, true) == 2 && hold_step(h1, 4, true, true) == 0 && hold_step(h1, 5, true, false) == 0);
+        Hold h2; CHECK(hold_step(h2, 0, true, true) == 0 && hold_step(h2, 1, true, false) == 0); // arrived before it was ever held: never touched
+        Hold h3; CHECK(hold_step(h3, 10, true, false) == 1 && hold_step(h3, 99, true, false) == 1 && hold_step(h3, 101, true, false) == 2 && hold_step(h3, 102, true, false) == 0); // a script that never speaks: 90 seconds
+        Wait w6; int gone = 0; for (int s = 0; s < 90; ++s) gone += wait_step(w6, 600 + s, 1, s >= 70, true, false) == 1; CHECK(gone == 1); // a long load: the watch lasts as long as the picture does
+        g_off = was_off;
     }
     std::printf(failed ? "%d check(s) FAILED\n" : "all checks passed\n", failed);
     return failed != 0;

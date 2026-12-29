@@ -34,7 +34,7 @@ The live limit is a hard one: no setting changes it. It still leaves room for a 
 | The fine ground that follows your brush | about 800 m while AtlasVI is open (we raise it, the game's own is about 165 m), still 60 pictures a second on an RTX 4090, with brushes from 5 to 400 m | Tested |
 | The view itself | the game stops at 10 km. A script can set it further: we use 40 km | Tested |
 
-Placed things are solid, also with the editor closed: of 300 different ones, 193 stopped a ray from the outside, and most of the others were plants, wires and railings (**Tested**). Roads are not solid yet. Both are shown by the editor's plugin for now and are not a part of the built map.
+Placed things are solid, also with the editor closed: of 300 different ones, 193 stopped a ray from the outside, and most of the others were plants, wires and railings (**Tested**). Roads are solid too. Both are shown by the editor's plugin for now and are not a part of the built map.
 
 ## How many things at once
 
@@ -90,9 +90,15 @@ A big map can take 5 minutes or more to load. A new map took about 2 and a half 
 
 - A road snaps to another one within 8 to 40 m, depending on how far away you look from. Hold Alt to turn that off.
 - Roads can be drawn, picked, taken away and joined in the game (**Tested**); the rest of this list is tested by the editor's own checks only.
-- Your roads are real while you build: asphalt, white and yellow lines, bridges with walls, pillars and shadow, also with the editor closed (**Tested**). Tunnels are only drawn.
-- 88 pieces of road can be there at once, about 140 m each: around 12 km. The nearest ones to you are used, the rest is drawn by the editor until you come closer. With 14 km of bridges there were still 60 pictures a second on an RTX 4090 (**Tested**).
-- You cannot stand or drive on them yet: you drive on the land under them, and through a bridge you fall (**Code**).
+- Your roads are real while you build: asphalt, white and yellow lines, bridges with walls, pillars and shadow, also with the editor closed (**Tested**).
+- 78 pieces of road can be there at once, about 140 m each: around 11 km. Ten more draw the blueprint while you plan a road. The nearest ones to you are used, the rest is drawn by the editor until you come closer. With 14 km of bridges there were still 60 pictures a second on an RTX 4090 (**Tested**).
+- Over the sea a road lies 2.5 m above the water, and from the beach it climbs to that (**Tested**). Its bridge begins on the beach, where the road leaves the sand, and the coast stays as it is. Pick Bridge to put it higher.
+- You can stand and drive on them, on bridges too (**Tested**). Each piece of road has an unseen, solid twin for that, made out of your own game together with the Library. Without the Library a road is only a picture.
+- A road becomes a tunnel where more than 8 m of land lie over its whole width. It is 7 m high inside, and a slider makes it up to 12 m; the hill has to be 1 m higher than that. A tunnel only gets as high, and gets sidewalks only, as its hill allows: neither ever cuts a hill open (**Code**). The tallest trucks of the game are about 4.4 m, its biggest dump truck 5.6 m (**Measured**). A round tunnel is lower at its sides: 6.2 m over the outer edge of a road with one lane each way, 5 m with four (**Code**). We drove one of the game's big trucks through a round one and pushed it against both walls: the walls hold, and the game's camera stays inside (**Tested**).
+- Where two roads lie close beside each other the land follows the lower one, and when that one goes, the other gets its land back. A program of ours built 3,600 made-up maps with about 30,000 random steps, roads and brushes: the land beside the roads stayed where it was, except where roads lay on top of each other.
+- A hill you build over a road stays as long as you leave that road alone, also when you change another road that meets it. Change the road itself and it becomes a tunnel where enough land lies over it (**Tested**), or else the land is cut open. A bridge comes up and goes over the hill (**Code**).
+- Where tunnels meet inside of a hill there is one round room. We drove a truck through one and looked at a bend of two different roads (**Tested**). A program of ours looked around in 360 made-up ones, in 4.3 million directions: 119 of those looks found a bit of light, so a tiny gap is possible (**Code**).
+- A bend tighter than half the road's own width leaves small gaps at its inner edge.
 - Roads that cross become a junction when their heights are less than 4 m apart. Otherwise one is a bridge over the other.
 - Where two roads of different widths meet end to end, the wider one narrows over 10 to 60 m, but never over more than 45 % of its own length.
 - Upgrade leaves no short bits: if less than 8 m of a road would be left over, it changes too.
@@ -115,14 +121,17 @@ A big map can take 5 minutes or more to load. A new map took about 2 and a half 
 | Port | What we know | How sure |
 | --- | --- | --- |
 | VODKA 0.8.1 with VISE 0.9.7 | AtlasVI was made with it | Tested |
+| VODKA 0.8.1 with VISE 1.2.1 | the change from Vodka Continued to it in AtlasVI's settings, a map opened again, the pages Player and Settings, a bridge over the sea, Save and Build, standing on the beach | Tested |
 | VODKA 0.8.1 with VISE 1.2.0 | a first start with the download from here: a new map, an island, a road, Save and Build, solid ground, the pages Terrain, Roads, Library, Theme, Player and Settings; AtlasVI Travel into the story and onto the new map | Tested |
+| Vodka Continued 1.1.3 with VISE 1.2.1 | a first start with the download from here, every page of the editor, a new island, a road, Save and Build, a truck through tunnels, and AtlasVI Travel onto a map | Tested |
+| Vodka Continued 1.1.3 with VISE 1.2.0 | the change from 1.1.2 to it, a map opened again, roads, bridges and tunnels, walking and standing on them, Save and Build | Tested |
 | Vodka Continued 1.1.2 with VISE 1.2.0 | the change from VODKA to it in AtlasVI's settings, a map opened again, a new hill, Save and Build, solid ground, AtlasVI Travel, a called car, the big map | Tested |
 | Vodka Continued 1.1.2 with VISE 0.9.7 | the editor, every tool, roads, whole houses, Save and Build worked in one long test, at about 60 pictures a second on an RTX 4090. AtlasVI's launcher starts it, and AtlasVI Travel works in it too | Tested |
 | Suspect 2.4.0 with VISE 0.9.7, without the launcher: we copied AtlasVI's files into it ourselves | the editor, every tool, roads, whole houses and Save worked in one long test, at 60 pictures a second on an RTX 4090. AtlasVI's launcher cannot start it yet | Tested |
 | coroq 1.5.1 with VISE 0.9.7, without the launcher as well | the editor, every tool, roads, whole houses and Save worked in one long test, at 60 pictures a second on an RTX 4090. In this port AtlasVI comes too late to make more room in the game, so fewer things show at once: 381 of the 1,374 in our test town. AtlasVI's launcher cannot start it yet | Tested |
 | Any other port | we have not tried it, and the launcher only starts Vodka Continued and VODKA | Not tested |
 
-**VISE:** AtlasVI takes its copy of VISE from your port at the first start and keeps it. If you put a newer one in your port later, AtlasVI goes on with the one it has (**Tested**). The next version takes a newer one along, once we have tried it.
+**VISE:** AtlasVI takes its copy of VISE from your port at the first start and keeps it. If you put a newer one in your port later, AtlasVI goes on with the one it has (**Tested**). Since 1.14.0 it takes a newer one along by itself, once we have tried that version.
 
 ## Which save you need
 
@@ -153,5 +162,6 @@ A big map can take 5 minutes or more to load. A new map took about 2 and a half 
 | It takes 26 to 40 seconds | Measured on one PC |
 | Raising an island on it, building it with a road, and finding both again after a new start | Tested |
 | It has to lie on the same drive as your maps, because they share its files | Code |
+| Leonida's 10,985 sound areas, like its far traffic, and its far police sirens are switched off on it, and the sea sounds as before. Some other old sound may be left | Tested |
 
 **What you need besides the game:** [OpenRage](https://github.com/openragee/openrage), a free program that takes the needed files out of your game, and Python 3.10 or newer. OpenRage gets its place in the launcher's settings.

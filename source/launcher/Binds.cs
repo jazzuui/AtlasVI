@@ -22,13 +22,14 @@ namespace AtlasVI
         public const int Ctrl = 0x100, Shift = 0x200, Alt = 0x400, With = 0x700; static Bind B(string name, string key, int k) { return new Bind { Name = name, Key = key, Is = k, Now = k }; }
         public readonly List<Bind> All = new List<Bind> { B("Open and close the editor", "key_open", 'B'), B("Noclip on and off", "key_noclip", 'O'), B("Fly forward", "key_forward", 'W'), B("Fly back", "key_back", 'S'), B("Fly left", "key_left", 'A'), B("Fly right", "key_right", 'D'), B("Fly up", "key_up", 'E'), B("Fly down", "key_down", 'Q'), B("Fly faster", "key_faster", 0x10),
             B("Road or thing higher", "key_higher", 'R'), B("Road or thing lower", "key_lower", 'F'), B("Next page", "key_page", 9), B("Library: one back", "key_previous", 0x25), B("Library: next one", "key_next", 0x27), B("Hide or show called cars", "key_cars", 'H'), B("Invisible on and off", "key_invisible", 0), B("Invincible on and off", "key_invincible", 0),
-            B("Go to Terrain", "key_terrain", 0), B("Go to Paint", "key_paint", 0), B("Go to Sea", "key_sea", 0), B("Go to Roads", "key_roads", 0), B("Go to Library", "key_library", 0), B("Go to Theme", "key_theme", 0), B("Go to Player", "key_player", 0), B("Go to Settings", "key_settings", 0), B("Favorite under the mouse", "key_favorite", 0) };
-        public static readonly int[][][] Parts = { new[] { new[] { 0, 14, 25 }, new[] { 1, 15, 16 }, new[] { 2, 3, 4, 5, 6, 7, 8 } }, new[] { new[] { 11, 17, 18, 19, 20, 21, 22, 23, 24 }, new[] { 9, 10, 12, 13 } } }; // how they stand on the page: two rows side by side, what belongs together close to each other
+            B("Go to Terrain", "key_terrain", 0), B("Go to Paint", "key_paint", 0), B("Go to Sea", "key_sea", 0), B("Go to Roads", "key_roads", 0), B("Go to Library", "key_library", 0), B("Go to Theme", "key_theme", 0), B("Go to Player", "key_player", 0), B("Go to Settings", "key_settings", 0), B("Favorite under the mouse", "key_favorite", 0),
+            B("Roads: Asphalt", "key_folder_road_asphalt", 0), B("Roads: Stone", "key_folder_road_stone", 0), B("Roads: Natural", "key_folder_road_natural", 0), B("Paint: Sand", "key_folder_paint_sand", 0), B("Paint: Grass", "key_folder_paint_grass", 0), B("Put on the ground", "key_ground", 'F' | Ctrl) };
+        public static readonly int[][][] Parts = { new[] { new[] { 0, 14, 25 }, new[] { 1, 15, 16 }, new[] { 2, 3, 4, 5, 6, 7, 8 }, new[] { 9, 10, 31, 12, 13 } }, new[] { new[] { 11, 17, 18, 19, 20, 21, 22, 23, 24 }, new[] { 26, 27, 28, 29, 30 } } }; // how they stand on the page: two rows side by side, what belongs together close to each other
         readonly string file; public Binds(string home) { file = Path.Combine(home, @"door\plugins\IslandSculptor.ini"); Read(); }
-        public void Read() // as the editor reads it: a key that can't be used, or that another one has, goes back to the usual one or to a free one. 0 stays: that is how the user wants it
+        public void Read() // as the editor reads it: a key that can't be used goes back to the usual one or to a free one. 0 stays: that is how the user wants it
         {
             foreach (Bind b in All) b.Now = b.Is; try { if (!File.Exists(file)) return; var set = new HashSet<Bind>(); string[] l = File.ReadAllLines(file); Func<int, bool> taken = k => k != 0 && set.Any(q => q.Now == k);
-                foreach (Bind b in All) { string t = l.FirstOrDefault(q => q.StartsWith(b.Key + "=")); int v; if (t != null && int.TryParse(t.Substring(b.Key.Length + 1), out v) && (v == 0 ? b != All[0] : May(v) && !taken(v))) { b.Now = v; set.Add(b); } }
+                foreach (Bind b in All) { string t = l.FirstOrDefault(q => q.StartsWith(b.Key + "=")); int v; if (t != null && int.TryParse(t.Substring(b.Key.Length + 1), out v) && (v == 0 ? b != All[0] : May(v))) { b.Now = v; set.Add(b); } }
                 foreach (Bind b in All) if (!set.Contains(b)) { int k = b.Is; foreach (char w in "HGJKLUZXCVTYNMPI") { if (!taken(k)) break; k = w; } b.Now = k; set.Add(b); } } catch (IOException) { }
         }
         public string Write() // "" = kept. All the other lines of the file stay as they are
@@ -37,13 +38,14 @@ namespace AtlasVI
         }
         public static bool May(int k) // the others have a fixed use, in the editor or in Windows. The same rules as key_may in plugin\keys.inl
         {
-            int v = k & 255, m = k & With; if (k < 0 || k > 0x7FF || m == With || v <= 8 || v == 255 || v == 0x1B || v == 0x0D || v == 0x11 || v == 0x12 || v == 0x5B || v == 0x5C || v == 0x5D || (v >= 0xA0 && v <= 0xA5)) return false; if (v == 0x10) return m == 0;
+            int v = k & 255, m = k & With; if (k < 0 || k > 0x7FF || m == With || v <= 8 || v == 255 || v == 0x1B || v == 0x0D || v == 0x12 || v == 0x5B || v == 0x5C || v == 0x5D || (v >= 0xA0 && v <= 0xA5)) return false; if (v == 0x10 || v == 0x11) return m == 0;
             if (v >= '1' && v <= '9') return m != 0 && m != Ctrl && m != Shift; if (m == Ctrl && (v == 'Z' || v == 'Y' || v == 'S')) return false; if (m == (Ctrl | Shift) && v == 'Z') return false;
             if ((m & Alt) != 0 && (v == 9 || v == 0x73 || v == 0x20 || v == 0x2E)) return false; return m != 0 || v != 0x2E;
         }
-        public int Set(int i, int k) // two never share one: the other line gets what this one had. Says which line that was, or -1; -2: the editor would have no key that opens it, so nothing changes
+        public string[] Others(int i, int k) { return k == 0 ? new string[0] : All.Where(b => b != All[i] && b.Now == k).Select(b => b.Name).ToArray(); } // what this key does already
+        public bool Set(int i, int k) // one key may do several things. false: the editor would have no key that opens it, so nothing changes
         {
-            int o = k == 0 ? -1 : All.FindIndex(b => b != All[i] && b.Now == k); if ((k == 0 && i == 0) || (o == 0 && All[i].Now == 0)) return -2; if (o >= 0) All[o].Now = All[i].Now; All[i].Now = k; return o;
+            if (k == 0 && i == 0) return false; All[i].Now = k; return true;
         }
         public string Of(string key) { return Name(All.First(b => b.Key == key).Now); }
         [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint k, uint how);

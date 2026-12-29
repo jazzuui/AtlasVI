@@ -1,6 +1,6 @@
 // sea_live.inl: the real water follows the Sea page while the game runs, without a build. A helper beside the builder (sea\sea_live.py, map.ini: builder=) stays open: it is asked through <folder>\ask.json, paints only what changed,
 // answers in ready.json, and the game takes the few files by the same event as after a build. Nothing goes into the world: Save and Build do that. The game may only be asked one thing at a time, so building waits for the last answer.
-struct { HANDLE process = nullptr; std::wstring dir; int asked = 0, done = 0; std::string shown, asking; bool ready = false, sent = false, broken = false, as_built = false; double since = 0, looked = 0, wait_from = 0; std::atomic<bool> answered{false}; } Live;
+struct { HANDLE process = nullptr; std::wstring dir; int asked = 0, done = 0, missed = 0; std::string shown, asking; bool ready = false, sent = false, broken = false, as_built = false; double since = 0, looked = 0, wait_from = 0; std::atomic<bool> answered{false}; } Live;
 std::wstring beside_builder(const wchar_t* name) { return g_isle.builder.empty() ? std::wstring() : g_isle.builder.substr(0, g_isle.builder.find_last_of(L'\\') + 1) + name; }
 bool there(const std::wstring& p) { return !p.empty() && GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 std::wstring fresh_folder(const wchar_t* what) // in the map's own folder "live", which the start script names and empties: pieces made from the game must never lie beside the code
@@ -47,5 +47,7 @@ void sea_live_tick(bool page)
     }
     if (WaitForSingleObject(Live.process, 0) == WAIT_OBJECT_0) { sea_live_stop(); return; } // nothing was asked for half an hour: it starts again when it is needed
     const std::string want = live_want(); if (want == Live.shown) return; Live.asking = want; ++Live.asked; Live.since = t; const std::string q = "{\"n\": " + std::to_string(Live.asked) + ", \"sea\": " + want + "}";
-    if (!write_all(Live.dir + L"\\ask.new", q.data(), q.size()) || !MoveFileExW((Live.dir + L"\\ask.new").c_str(), (Live.dir + L"\\ask.json").c_str(), MOVEFILE_REPLACE_EXISTING)) live_failed("the helper's folder cannot be written");
+    if (!write_all(Live.dir + L"\\ask.new", q.data(), q.size()) || !MoveFileExW((Live.dir + L"\\ask.new").c_str(), (Live.dir + L"\\ask.json").c_str(), MOVEFILE_REPLACE_EXISTING)) { // the helper, or a virus scanner, has the file open for a moment: again at the next look
+        --Live.asked; if (++Live.missed < 60) return; live_failed("the helper's folder cannot be written"); return; }
+    Live.missed = 0;
 }

@@ -1,4 +1,5 @@
 """make_houses.py <new folder> [paths.ini] [--launcher]: makes the houses of AtlasVI's Library out of your own copy of the game: whole ones, with solid walls, floors and roofs, their porches and stairs, and in 25 of them real rooms to walk into.
+Beside them it makes what lets people drive on the editor's roads and bridges: 88 unseen, solid pieces.
 
 The game is only read, never changed. The new folder must not exist yet and must lie on the same drive as your maps. A second folder, "<new folder> (work)", is used on the way and deleted at the end.
 What to take and how to put it together stands in houses.plan beside this file. That is a list of numbers: which file of the game, which of its shapes, where to. Nothing of the game itself is in it.
@@ -80,21 +81,62 @@ def second_skin(job):
     write(out, resource(d[:front], d[front:], 0xB, 0x1))
 
 
-def renamed(entry, name):
-    """the line of a list of kinds, for a copy of that model with a name of its own"""
+def numbers(name):
+    """the game knows a thing by a long and by a short number, both made from its name"""
     import names
-    e, long, short = bytearray(entry), names.number(name), 0
-    for c in name.encode():                        # the game knows a thing by a long and by a short number, both made from its name
+    short = 0
+    for c in name.encode():
         short = (short + c) * 1025 & 0xFFFFFFFF
         short ^= short >> 6
     short = short * 9 & 0xFFFFFFFF
-    short = (short ^ short >> 11) * 32769 & 0xFFFFFFFF
+    return names.number(name), (short ^ short >> 11) * 32769 & 0xFFFFFFFF
+
+
+def renamed(entry, name):
+    """the line of a list of kinds, for a copy of that model with a name of its own"""
+    import names
+    e, (long, short) = bytearray(entry), numbers(name)
     for at in (8, 32):
         struct.pack_into('<Q', e, at, long)
     for at in (120, 136):
         struct.pack_into('<I', e, at, short)
     for at in (160, 168):                          # and by the number of this line
         struct.pack_into('<Q', e, at, names.number('line of ' + name))
+    return bytes(e)
+
+
+def road_solid(job):
+    """one unseen, solid piece for the editor's roads: 448 loose squares, tiny and deep down, in a box of 96 m to all sides. The editor lays them under the road one sees while the game runs. Around them is a small model of the game that draws nothing any more"""
+    out, path, front, size, mould, r = job
+    d, reach, points, shapes = bytearray(read(path, size)), r['reach'], [], []
+    for _, _, _, triangles, _, _ in skins.parts(d):
+        at = skins.place(d, front, triangles)
+        groups, many, _ = struct.unpack_from('<3I', d, at)
+        at += 12 + 16 * (groups & 0xFFFF if groups & 0x40000000 else 0x7FFFFFFF & groups)
+        struct.pack_into('<%dI' % many, d, at, *[w & 0xFFE00000 for w in struct.unpack_from('<%dI' % many, d, at)])
+    for k in range(r['squares']):
+        points += [(0.0, 0.0, -90.0), (.02, 0.0, -90.0), (.02, .02, -90.0), (0.0, .02, -90.0)]
+        shapes += [(bytearray(struct.pack('<4B6H', 0, 0, 0, 0, 4 * k + a, 4 * k + b, 4 * k + c, 0, 0, 0)), int(r['stuff'], 16), 0) for a, b, c in ((0, 1, 2), (0, 2, 3))]
+    points += [(-reach,) * 3, (reach,) * 3]            # no shape uses these two: they give the box its size
+    with open(mould, 'rb') as h:
+        b = h.read()
+    b = b[16:] if b[:4] == b'RSC8' else b
+    m = solids.Mesh(bytes.fromhex(r['kind']), solids.pick(b, 0, []).head, points, shapes)
+    s = bytearray(d[:front])
+    s += bytes(-len(s) % 16)
+    struct.pack_into('<Q', s, 0xC8, solids.BASE + len(s))
+    s += solids.solid(b, [m], len(s), ([-reach] * 3, [reach] * 3))
+    write(out, resource(s, d[front:], 0xB, 0x1))
+
+
+def road_entry(entry, r):
+    """the line of a list of kinds, for such a piece: how big it is, from how far it counts, and that its solid shape is its own"""
+    e, reach = bytearray(entry), r['reach']
+    struct.pack_into('<Q', e, 48, 0x01D20000)
+    struct.pack_into('<f', e, 56, 300.0)
+    struct.pack_into('<10fI', e, 64, *[-reach] * 3, *[reach] * 3, 0, 0, 0, reach * 3 ** .5, 0x01100000)
+    e[128:132] = e[120:124]                        # its solid shape is known by its own name
+    e[176] = 3
     return bytes(e)
 
 
@@ -166,7 +208,7 @@ def make(folder, paths, tell):
         os.makedirs(folder, exist_ok=True)
         need = list(dict.fromkeys([(p, 'drawable') for _, p, *_ in plan['models']] + [(q[0], 'bound') for m in plan['models'] for q in m[5]] + [(f[1], f[2]) for f in plan['files']] + [(p, 'map types') for p, *_ in plan['rooms']['from']] + [(k[3], 'map types') for k in plan['skins']]))
         groups = [plan['models'][i:i + 40] for i in range(0, len(plan['models']), 40)]
-        many, n, t0 = len(need) + len(groups) + 3, 0, time.time()
+        many, n, t0 = len(need) + len(groups) + 4, 0, time.time()
 
         def step(words):
             nonlocal n
@@ -185,6 +227,11 @@ def make(folder, paths, tell):
                                          [(packs.file(q[0], 'bound', q[1]), *q[2:]) for q in pieces]) for out, p, num, front, size, pieces in group]))
                 step('Building the insides of walls')
                 list(ex.map(second_skin, [(os.path.join(folder, name + '.zdr'), packs.file(m[1], 'drawable', m[2]), m[3], m[4], keep) for name, m, keep in ((k[0], plan['models'][k[1]], k[2]) for k in plan['skins'])]))
+            step('Building what makes roads solid')
+            roads = plan['roads']
+            pieces = [roads['name'] % i for i in range(roads['many'])]
+            for name in pieces:
+                road_solid((os.path.join(folder, name + '.zdr'), packs.file(roads['shell'][0], 'drawable', roads['shell'][1]), roads['shell'][2], roads['shell'][3], mould, roads))
             step('Writing the lists')
             for name, p, kind, num, front, size, changes in plan['files']:
                 d = bytearray(read(packs.file(p, kind, num), size))
@@ -197,6 +244,9 @@ def make(folder, paths, tell):
                 d = read(packs.file(p, 'map types', num), size)
                 entries += [solid_too(d[at:at + r['size']]) if at in solid else d[at:at + r['size']] for at in where]
             entries += [renamed(read(packs.file(p, 'map types', num), size)[at:at + r['size']], name) for name, _, _, p, num, size, at in plan['skins']]
+            p, num, size, at = roads['line']
+            line = read(packs.file(p, 'map types', num), size)[at:at + r['size']]
+            entries += [road_entry(renamed(line, name), roads) for name in pieces]
             write(os.path.join(folder, r['name']), resource(new_list(read(packs.file(r['mould'][0], 'map types', r['mould'][1]), r['mould'][2]), r, entries), b'', 0, 3))
         except (ValueError, struct.error, IndexError) as e:
             raise game.other_form(e)
@@ -209,8 +259,10 @@ def make(folder, paths, tell):
             made_after = hashlib.sha256(h.read()).hexdigest()
         with open(os.path.join(folder, 'plan.txt'), 'w', encoding='ascii', newline='\n') as h:
             h.write(made_after + '\n')               # so that the launcher sees when a new version has other houses
+        with open(os.path.join(folder, 'solids.txt'), 'w', encoding='ascii', newline='\n') as h:
+            h.write(''.join('%016X %08X %s\n' % (*numbers(name), name) for name in pieces))      # AtlasVI tells the editor by this list
         there = os.listdir(folder)
-        made = len(plan['models']) + len(plan['skins']) + len(plan['files']) + 4
+        made = len(plan['models']) + len(plan['skins']) + len(plan['files']) + len(pieces) + 5
         if len(there) != made:
             raise game.Trouble('%d files were made, but %d are in the folder.' % (made, len(there)))
     except BaseException:                          # half the houses are of no use; the folder is new, so everything in it is from here

@@ -23,7 +23,7 @@ void choose(int step_) // the next one; those this world does not know are left 
     if (g_kinds.empty()) return; const int n = static_cast<int>(g_kinds[static_cast<size_t>(L.kind)].count); L.way = step_ < 0 ? -1 : 1; if (step_) L.item = ((L.item + step_) % n + n) % n;
     for (int i = 0; i < n && g_unknown.count(chosen()->model); ++i) L.item = ((L.item + L.way) % n + n) % n;
 }
-void stand(Thing& t, float x, float y, float lift) { const Item* i = item_of(t.model); t.at[0] = x; t.at[1] = y; t.up = (i ? -bottom_of(*i) : 0) + lift; t.at[2] = height(x, y) + t.up; t.free = false; }
+void stand(Thing& t, float x, float y, float lift) { const Item* i = item_of(t.model); t.at[0] = x; t.at[1] = y; t.up = (i ? -bottom_of(*i) : 0) + lift; t.at[2] = land_for(t, x, y) + t.up; t.free = false; }
 void touch_things() { if (!g_stroke_things) g_stroke_things = g_things; g_things_new = true; }
 int thing_seen(float sx, float sy) // the thing whose box in the picture is under the mouse; of several the nearest, a small one before a big one behind it
 {
@@ -56,12 +56,13 @@ void things_click()
 void things_drag() // the picked ones move together, each on its own height over the land
 {
     const float dx = E.at[0] - Z.from[0], dy = E.at[1] - Z.from[1]; if (!E.hit || L.held < 0 || Z.was.size() != g_things.size()) return; if (!Z.moved && std::hypot(E.mx - Z.x, E.my - Z.y) < 4) return; if (!Z.moved) { Z.moved = true; touch_things(); }
-    for (const int i : Z.things) { const Thing& w = Z.was[static_cast<size_t>(i)]; Thing& t = g_things[static_cast<size_t>(i)]; if (w.free) stand(t, w.at[0] + dx, w.at[1] + dy, 0); else { t.at[0] = w.at[0] + dx; t.at[1] = w.at[1] + dy; t.at[2] = height(t.at[0], t.at[1]) + w.up; } } g_things_new = true;
+    for (const int i : Z.things) { const Thing& w = Z.was[static_cast<size_t>(i)]; Thing& t = g_things[static_cast<size_t>(i)]; if (w.free) stand(t, w.at[0] + dx, w.at[1] + dy, 0); else { t.at[0] = w.at[0] + dx; t.at[1] = w.at[1] + dy; t.at[2] = land_for(t, t.at[0], t.at[1]) + w.up; } } g_things_new = true;
 }
 void things_let_go() { L.held = -1; Z.was.clear(); if (Z.moved || g_stroke_things) end_stroke(); Z.moved = false; } // each thing that was placed, and each row, is a step of its own
 template <class F> void each_picked(F f) { std::erase_if(Z.things, [](int i) { return i < 0 || i >= static_cast<int>(g_things.size()); }); if (Z.things.empty()) return; lift_done(); if (Z.burst <= 0) end_stroke(); touch_things(); Z.burst = now(); for (const int i : Z.things) f(g_things[static_cast<size_t>(i)]); }
 bool in_hand() { return L.on && !E.settings && ((L.tool == Put && chosen()) || (L.tool == Shift && !Z.things.empty())); } // is there something to turn, to push, to raise?
 void turn_things(float by) { if (L.tool == Shift) each_picked([&](Thing& t) { t.turn = std::remainder(t.turn + by, 360.f); }); else L.turn = std::remainder(L.turn + by, 360.f); }
+void things_down() { if (L.tool == Shift && !Z.things.empty()) { each_picked([](Thing& t) { stand(t, t.at[0], t.at[1], 0); }); say("On the ground", kAccent); } else if (L.tool == Put) { L.lift = 0; say("On the ground", kAccent); } else say("Pick something first", kDim); }
 float turn_now() { return L.tool == Shift && !Z.things.empty() && Z.things.front() < static_cast<int>(g_things.size()) ? g_things[static_cast<size_t>(Z.things.front())].turn : L.turn; }
 void turn_to(float a) { if (L.tool == Shift) turn_things(a - turn_now()); else L.turn = std::remainder(a, 360.f); }
 void raise_things(float by) { if (L.tool == Shift && !Z.things.empty()) each_picked([&](Thing& t) { t.at[2] += by; t.up += by; }); else L.lift = std::clamp(L.lift + by, -50.f, 200.f); }
@@ -76,14 +77,14 @@ bool ask_for(const Want& w, bool ghost) // made 30 m under its place, where noth
     if (g_full && !ghost) return false; /* one of the game's stores is nearly full (room.inl) */ Ask* q = nullptr; for (Ask& a : g_asks) if (!a.on) { q = &a; break; } if (!q) return false; Call c; c.u(t.model).v(t.at[0], t.at[1], t.at[2] - 30).u(0); if (!c.go(kMake) || !static_cast<uint32_t>(c.c.returns[0])) return false;
     *q = {}; q->on = true; q->ghost = ghost; q->part = w.part; q->model = t.model; std::memcpy(q->at, t.at, 12); q->at[2] -= 30; q->reach = 3 + std::min(60.f, w.low); /* the game sets a thing down by its lowest point, but finds it by its middle: a house on stilts is 7 m away from where it was asked for, and so is a piece of wall that lies far beside its own zero point */ q->seen = w.seen; q->since = now(); return true;
 }
-uint32_t seen_from(uint64_t model) { const Item* i = item_of(model); return i && std::max(i->hi[0] - i->lo[0], i->hi[1] - i->lo[1]) > 6 && i->hi[2] - i->lo[2] > 2.5f ? 1200 : 900; }
+uint32_t seen_from(uint64_t model) { const Item* i = item_of(model); if (i && i->hi[2] - i->lo[2] > 40) return static_cast<uint32_t>(std::clamp((i->hi[2] - i->lo[2]) * 30, 1200.f, 6000.f)); /* a skyscraper is seen from far out at sea */ return i && std::max(i->hi[0] - i->lo[0], i->hi[1] - i->lo[1]) > 6 && i->hi[2] - i->lo[2] > 2.5f ? 1200 : 900; }
 void look_over_kind() // which things of the kind on show does the game know here? The others say so in the list instead of doing nothing
 {
     static uint32_t at = 0; static int kind = -1; if (!g_open || !L.on || L.kind < 0 || L.kind >= static_cast<int>(g_kinds.size())) return; if (kind != L.kind) { kind = L.kind; at = 0; } const Kind& k = g_kinds[static_cast<size_t>(kind)]; if (!k.count) return;
     for (uint32_t n = 0; n < std::min(24u, k.count); ++n) { at = (at + 1) % k.count; const uint64_t m = g_items[k.first + at].model; if (yes(kModelOk, Call().u(m))) { if (g_absent.erase(m)) { g_unknown.erase(m); g_things_new = true; } } else if (g_unknown.insert(m).second) g_absent.insert(m); }
 }
 Want want_of(const Thing& t) { Want w; w.t = t; const Item* i = item_of(t.model); w.low = i ? std::fabs(i->lo[2]) + std::hypot(i->lo[0] + i->hi[0], i->lo[1] + i->hi[1]) / 2 : 0; w.seen = seen_from(t.model); return w; }
-float part_seen(const HousePart& p) { return p.marks & 2 ? p.size * .6f + 20 : p.marks & 1 ? std::clamp(p.size * 12, 20.f, 250.f) : std::clamp(p.size * 60, 50.f, 1200.f); } // small ones only from close by; what stands in a room, only from close to the house; the insides of its walls, only from inside or beside it
+float part_seen(const HousePart& p) { return p.marks & 2 ? p.size * .6f + 20 : p.marks & 1 ? std::clamp(p.size * 12, 20.f, 250.f) : std::clamp(p.size * 60, 50.f, p.size > 40 ? 3000.f : 1200.f); } // small ones only from close by; what stands in a room, only from close to the house; the insides of its walls, only from inside or beside it
 bool house_here(uint64_t m) { static std::unordered_set<uint64_t> known; if (g_unknown.count(m)) return false; if (known.count(m)) return true; if (yes(kModelOk, Call().u(m))) { known.insert(m); return true; } g_unknown.insert(m); g_absent.insert(m); return false; } // is the house itself in this game? If not, its doors and lamps must not hang in the air
 using ByKind = std::unordered_map<uint64_t, std::vector<size_t>>; bool stands(const ByKind& there, const Want& w) { const auto f = there.find(w.t.model); return f != there.end() && std::any_of(f->second.begin(), f->second.end(), [&](size_t i) { return i < g_stood.size() && same(g_stood[i], w); }); } // is it there already?
 void parts_of(const Thing& h, float x, float y, const ByKind& there, std::vector<Want>& out) // what belongs to a house and can be seen from here, turned and moved with it
@@ -108,10 +109,10 @@ void late_ones() // a part the game did not know when it was asked for: its list
 }
 void tend_things()
 {
-    look_over_kind(); late_ones();
+    fit_tick(); look_over_kind(); late_ones();
     const bool ghost = g_open && L.on && !E.settings && L.tool == Put && E.hit && chosen(); if (g_things.empty() && g_stood.empty() && !ghost && !asking() && !g_ghost.state) return;
     const double t0 = now(); static float mx = 0, my = 0; static double asked = -1e9; if (!g_open && t0 - asked > 1000 && know_me()) { asked = t0; float a[3]; where_am_i(a); mx = a[0]; my = a[1]; } const float cx = g_open ? E.x : mx, cy = g_open ? E.y : my;
-    if (!E.pressing) for (Thing& t : g_things) if (!t.free) { const float z = height(t.at[0], t.at[1]) + t.up; if (std::fabs(z - t.at[2]) > .03f) { t.at[2] = z; g_things_new = true; } } // the land went up or down under it
+    if (!E.pressing) for (Thing& t : g_things) if (!t.free) { const float z = land_for(t, t.at[0], t.at[1]) + t.up; if (std::fabs(z - t.at[2]) > .03f) { t.at[2] = z; g_things_new = true; } } // the land went up or down under it
     for (Ask& q : g_asks) if (q.on) { // is it there by now?
         uint64_t h[2]{}; for (const uint64_t mine : {1ull, 0ull}) { Call c; c.v(q.at[0], q.at[1], q.at[2]).f(q.reach).u(q.model).u(0).u(mine); if (c.go(kFindIt) && (c.c.returns[0] | c.c.returns[1])) { h[0] = c.c.returns[0]; h[1] = c.c.returns[1]; break; } }
         const auto is_it = [&](const Stood& l) { return l.state && l.h[0] == h[0] && l.h[1] == h[1]; }; if ((h[0] | h[1]) && (is_it(g_ghost) || std::any_of(g_stood.begin(), g_stood.end(), is_it))) h[0] = h[1] = 0; // one that stands there already
@@ -121,7 +122,7 @@ void tend_things()
     if (ghost) { const Item* m = chosen(); if (g_ghost.t.model != m->model) { if (g_ghost.state) take_away(g_ghost); g_ghost = {}; g_ghost.t.model = m->model; g_ghost.since = t0; } g_ghost.t.turn = L.turn; aim(g_ghost.t); if (g_ghost.state) set_down(g_ghost); else if (g_unknown.count(m->model)) { if (L.tried++ < 40) choose(0); } else if (t0 - g_ghost.since > 120) { L.tried = 0; ask_for(want_of(g_ghost.t), true); } }
     else if (g_ghost.state) { take_away(g_ghost); g_ghost = {}; }
     static double last = 0; static float lx = 1e9f, ly = 1e9f; if ((g_things_new && t0 - last > 60) || (t0 - last > 1000 && std::hypot(cx - lx, cy - ly) > (g_parts_of.empty() ? 40.f : 15.f))) {
-        last = t0; lx = cx; ly = cy; g_things_new = false; std::vector<Want> near_, more; ByKind there; for (size_t i = 0; i < g_stood.size(); ++i) there[g_stood[i].t.model].push_back(i); for (const Thing& t : g_things) { const float far_ = std::hypot(t.at[0] - cx, t.at[1] - cy); if (far_ < 1200 && !g_unknown.count(t.model)) near_.push_back(want_of(t)); if (far_ < 1300) parts_of(t, cx, cy, there, more); }
+        last = t0; lx = cx; ly = cy; g_things_new = false; std::vector<Want> near_, more; ByKind there; for (size_t i = 0; i < g_stood.size(); ++i) there[g_stood[i].t.model].push_back(i); for (const Thing& t : g_things) { const float far_ = std::hypot(t.at[0] - cx, t.at[1] - cy); const float reach_ = static_cast<float>(seen_from(t.model)); if (far_ < std::max(1200.f, reach_) && !g_unknown.count(t.model)) near_.push_back(want_of(t)); if (far_ < std::max(1300.f, std::min(reach_, 3000.f))) parts_of(t, cx, cy, there, more); }
         const auto far_of = [&](const Want& w) { return std::hypot(w.t.at[0] - cx, w.t.at[1] - cy) + static_cast<float>(w.rank) * .25f; }; const auto nearer = [&](const Want& a, const Want& b) { return far_of(a) < far_of(b); }; std::stable_sort(near_.begin(), near_.end(), nearer); std::stable_sort(more.begin(), more.end(), nearer);
         const size_t kept = std::min(more.size(), g_most / 3); if (near_.size() > g_most - kept) near_.resize(g_most - kept); if (more.size() > g_most - near_.size()) more.resize(g_most - near_.size()); near_.insert(near_.end(), more.begin(), more.end()); // the nearest ones. What the user placed comes first, but a third of the room is kept for the parts of houses: of a house its walls and doors before its small things
         std::vector<uint8_t> met(near_.size(), 0); ByKind by; for (size_t i = 0; i < near_.size(); ++i) by[near_[i].t.model].push_back(i); g_wanted = near_.size();

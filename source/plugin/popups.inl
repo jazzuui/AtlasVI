@@ -34,3 +34,12 @@ void notices_tick()
     if (off) { Call c; c.u(ours).u(kNotices).u(1); ok = c.go(kAddChild); Call d; d.u(ours); ok = d.go(kActivate) && ok; } else { Call d; d.u(ours); ok = d.go(kDeactivate); }
     g_notices_off = off; log("[Sculptor] the phone's notices %s%s", off ? "stay away" : "come", ok ? "" : ": the game did not take it");
 }
+// The game's own prompts ("Dance" and the like) would show over the open editor. The game keeps two switches for them, one for each kind of prompt, and they stay as they are set
+constexpr uint64_t kPromptKind = 0x81B7D300CAD6E34D; bool g_prompts_off = false;
+void prompts_put(bool show) { for (const uint32_t kind : {0u, 1u}) { Call c; c.u(kind).u(show ? 1 : 0); if (!c.go(kPromptKind)) { static bool told = false; if (!told) log("[Sculptor] the game's prompts have no switch here"); told = true; } } }
+void prompts_tick()
+{
+    static double last = 0; const bool off = g_open; if (off == g_prompts_off && (!off || now() - last < 2000)) return; // a program of the game may switch them on again meanwhile
+    last = now(); prompts_put(!off); if (off != g_prompts_off) log("[Sculptor] the game's prompts %s", off ? "stay away while the editor is open" : "show again"); g_prompts_off = off;
+}
+void prompts_back() { if (g_prompts_off) prompts_put(true); g_prompts_off = false; }

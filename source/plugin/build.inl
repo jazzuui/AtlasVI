@@ -15,7 +15,7 @@ void build_done(const std::string& t, Colour c, double s) { if (B.careful.empty(
 void VISE_CALL build_answer(void*, vise_str_view_t, vise_str_view_t t) { if (go_answer(t)) return; if (Live.sent && !Live.answered) { Live.answered = true; return; } if (B.step == 2 && !B.answered) { B.answer.assign(t.data, t.len); B.answered = true; } }
 void built_again() // the pieces in the game are new ones: what they hold already does not count a second time
 {
-    const Fields was = g_built; const PaintStroke wasp = g_built_paint; read_built(); std::unordered_set<int64_t> land; for (const Fields* m : {&was, static_cast<const Fields*>(&g_built), static_cast<const Fields*>(&g_change)}) for (const auto& [k, f] : *m) land.insert(k);
+    const Fields was = g_built; const PaintStroke wasp = g_built_paint; read_built(); std::unordered_set<int64_t> land; for (const Fields* m : {&was, static_cast<const Fields*>(&g_built), static_cast<const Fields*>(&g_change), static_cast<const Fields*>(&g_fit)}) for (const auto& [k, f] : *m) land.insert(k);
     for (const int64_t k : land) tiles_round(static_cast<float>(static_cast<int>(k >> 32) * 64 + 32), static_cast<float>(static_cast<int>(static_cast<uint32_t>(k)) * 64 + 32), 34, wait_for); paint_fields(wasp); paint_fields(g_built_paint); paint_fields(g_paint);
 }
 bool g_build_after = false; // saved while a build was running: one more after it
@@ -30,7 +30,7 @@ void build_now()
 {
     if (test_copy()) { log("[Sculptor] build: a borrowed plan, nothing is built"); if (g_unsaved) save(); return; } if (B.step) return; if (sea_live_busy()) { g_build_after = true; return; } sea_live_stop(); if (!g_build_again) g_build_tries = 0; g_build_again = false; wchar_t py[600]{}; const DWORD n = GetEnvironmentVariableW(L"ATLASVI_PYTHON", py, 600);
     if (g_isle.builder.empty() || GetFileAttributesW(g_isle.builder.c_str()) == INVALID_FILE_ATTRIBUTES) { say("This map has no builder yet. Your work is safe with Save", kYellow, 6); return; } if (!n || n >= 600) { say("Building needs Python on this PC", kYellow, 6); return; }
-    end_stroke(); if (!save()) { say("Could not save, so nothing was built", kRed, 6); return; } keep_here(); B.second = false; g_edits_built = g_edits; B.line = "Getting ready"; if (!helper_gone()) { B.step = 4; B.since = now(); return; } build_start();
+    end_stroke(); if (!on_disk()) save_behind(); keep_here(); B.second = false; g_edits_built = g_edits; B.line = "Getting ready"; if (Saver.busy || Saver.failed || !helper_gone()) { B.step = 4; B.since = now(); return; } build_start();
 }
 void build_start() // the saved plan goes to the builder
 {
@@ -43,7 +43,7 @@ void build_start() // the saved plan goes to the builder
 bool can_build() { return !test_copy() && !g_isle.builder.empty() && GetFileAttributesW(g_isle.builder.c_str()) != INVALID_FILE_ATTRIBUTES && GetEnvironmentVariableW(L"ATLASVI_PYTHON", nullptr, 0); }
 void save_pressed() // Save builds too, where that is possible
 {
-    if (can_build() && !B.step) { build_now(); if (g_build_after && save()) keep_here(); if (B.step || g_build_after) say("Saved", kAccent, 2); return; } if (!save()) { say("Could not save! Is the disk full?", kRed, 6); return; } keep_here();
+    if (can_build() && !B.step) { build_now(); if (g_build_after) { save_behind(); keep_here(); } if (B.step || g_build_after) say("Saved", kAccent, 2); return; } save_behind(); keep_here(); if (Saver.failed) return;
     if (B.step) { g_build_after = true; say("Saved. It goes into the next build", kAccent); } else say("Saved", kAccent);
 }
 void leave_editor() // out of the editor: the same as Save, and it says so
@@ -55,7 +55,7 @@ void build_tick()
 {
     if (!B.step && g_build_after) { g_build_after = false; build_now(); return; }
     if (!B.step) return; const double t0 = now();
-    if (B.step == 3) { if (t0 - B.since > 2000) { B.step = 0; g_build_again = true; build_now(); } return; } if (B.step == 4) { if (helper_gone()) build_start(); return; } if (B.step == 5) { if (t0 - B.since > 2500) build_start(); return; }
+    if (B.step == 3) { if (t0 - B.since > 2000) { B.step = 0; g_build_again = true; build_now(); } return; } if (B.step == 4) { if (Saver.busy) return; if (!save_wait()) { g_edits_built = g_edits - 1; build_end("Could not save, so nothing was built", kRed, 6); return; } /* saver_tick marks the work as not saved */ if (helper_gone()) build_start(); return; } if (B.step == 5) { if (t0 - B.since > 2500) build_start(); return; }
     if (B.step == 1) {
         if (t0 - B.looked < 200) return; B.looked = t0; std::string t; if (read_all(B.log_, t)) { while (!t.empty() && (t.back() == '\n' || t.back() == '\r')) t.pop_back(); const size_t a = t.find_last_of('\n'); std::string q = a == std::string::npos ? t : t.substr(a + 1); if (q.size() > 60) q.resize(60); if (!q.empty()) B.line = q; }
         DWORD code = STILL_ACTIVE; if (WaitForSingleObject(B.process, 0) != WAIT_OBJECT_0) { if (t0 - B.since > 600000) { TerminateProcess(B.process, 9); build_end("The builder took too long and was stopped", kRed, 8); } return; }

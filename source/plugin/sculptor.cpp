@@ -32,7 +32,9 @@
 #include <deque>
 #include <mutex>
 #include <optional>
+#include <memory>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -43,7 +45,7 @@
 #pragma comment(lib, "gdi32.lib")
 
 namespace {
-constexpr char kVersion[] = "1.13.0";
+constexpr char kVersion[] = "1.14.0";
 constexpr uint32_t kTitleStamp = 0x6AF783D4;                       // 1.0.2.1, the only build these places belong to
 constexpr uint64_t kModules = 0x0764AA10, kObject = 0x04DA2360;    // the kinds of files; "is this file in memory?"
 constexpr uint64_t kFill = 0x009B1CC0, kRoomFor = 0x00F83B20;      // writes the points of an edited copy; its first step, "is there room for them?"
@@ -299,30 +301,36 @@ using Field = std::array<float, 64 * 64>;
 std::unordered_map<int64_t, Field> g_change; using PaintField = std::array<uint32_t, 64 * 64>; using PaintStroke = std::unordered_map<int64_t, PaintField>; PaintStroke g_paint, g_built_paint; // the paint on the ground: three weights and how much
 int64_t key(int i, int j) { return static_cast<int64_t>(i) << 32 | static_cast<uint32_t>(j); }
 int down(int v) { return v >= 0 ? v / 64 : -((63 - v) / 64); }
-using Fields = std::unordered_map<int64_t, Field>; Fields g_built; // the changes that are built into the map's own pieces already: these get only what is new since then
+using Fields = std::unordered_map<int64_t, Field>; Fields g_fit; /* the ground that fits itself to houses, over the user's own land (fitted.inl) */ Fields g_built; // the changes that are built into the map's own pieces already: these get only what is new since then
 float field_at(const Fields& all, int x, int y)
 {
     const auto f = all.find(key(down(x), down(y)));
     return f == all.end() ? 0.0f : f->second[static_cast<size_t>((y & 63) * 64 + (x & 63))];
 }
-float change_at(int x, int y) { return field_at(g_change, x, y); }
+float change_at(int x, int y) { return field_at(g_change, x, y) + (g_fit.empty() ? 0.f : field_at(g_fit, x, y)); }
 float smooth_at(const Fields& all, float x, float y)
 {
     const float a = std::floor(x), b = std::floor(y), u = x - a, v = y - b; const int i = static_cast<int>(a), j = static_cast<int>(b);
     return (field_at(all, i, j) * (1 - u) + field_at(all, i + 1, j) * u) * (1 - v) + (field_at(all, i, j + 1) * (1 - u) + field_at(all, i + 1, j + 1) * u) * v;
 }
-float change(float x, float y) { return smooth_at(g_change, x, y); }
+float change(float x, float y) { return smooth_at(g_change, x, y) + (g_fit.empty() ? 0.f : smooth_at(g_fit, x, y)); }
 float fresh_change(float x, float y) { return g_built.empty() ? change(x, y) : change(x, y) - smooth_at(g_built, x, y); } // what a piece as it was loaded still lacks
+struct Fresh // the same for many points close together: it remembers which fields it has found, and a point on a whole metre needs one number, not four. Only for as long as nothing is added to the plan
+{
+    struct E { int64_t k = 0; bool any = false; const Field *c = nullptr, *f = nullptr, *b = nullptr; } e[16];
+    float at(int x, int y) { const int i = down(x), j = down(y); const int64_t k = key(i, j); E& q = e[(i & 3) * 4 + (j & 3)]; if (!q.any || q.k != k) { const auto in = [k](const Fields& m) -> const Field* { const auto a = m.find(k); return a == m.end() ? nullptr : &a->second; }; q = {k, true, in(g_change), in(g_fit), in(g_built)}; } const size_t n = static_cast<size_t>((y & 63) * 64 + (x & 63)); return (q.c ? (*q.c)[n] : 0.f) + (q.f ? (*q.f)[n] : 0.f) - (q.b ? (*q.b)[n] : 0.f); }
+    float operator()(float x, float y) { const float a = std::floor(x), b = std::floor(y), u = x - a, v = y - b; const int i = static_cast<int>(a), j = static_cast<int>(b); if (u == 0 && v == 0) return at(i, j); return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; }
+};
 
 // ---- a tile in memory ----
 constexpr int kAxes[3][3] = {{2, 1, 0}, {2, 0, 1}, {0, 1, 2}}; // which of x, y, z the three stored numbers are (24, 24 and 16 bits)
 struct Part {
     uint8_t *points = nullptr, *groups = nullptr; const uint8_t* form = nullptr; uint32_t n = 0; int place = -1, facing = -1, mixed = -1, axes = 0; bool plain_facing = false, repaint = false; // where the lists begin
     size_t point_bytes = 0, group_bytes = 0; uint64_t card = 0; const uint8_t *points_where = nullptr, *groups_where = nullptr; // `card`: the same points as the graphics card calls them (the shadow orders name this one)
-    std::vector<float> was; std::vector<uint32_t> faced, was_mix; std::vector<uint8_t> was_groups; std::array<uint8_t, 128> was_head{}; std::vector<uint64_t> was_place;
+    std::vector<float> was; std::vector<uint32_t> faced, was_mix; std::vector<uint8_t> was_groups; std::vector<uint32_t> was_corners; bool holed = false; std::array<uint8_t, 128> was_head{}; std::vector<uint64_t> was_place;
     std::array<uint8_t, 128> wrote{}; // the head as we left it: another one there = the tile was loaded afresh
 };
-struct Live { uint32_t slot = UINT32_MAX; uint8_t* model = nullptr; std::vector<Part> parts; float box[8]{}; bool changed = false; };
+struct Live { uint32_t slot = UINT32_MAX; uint8_t* model = nullptr; std::vector<Part> parts; float box[8]{}; bool changed = false, as_built = false; std::array<uint8_t, 128> head{}; }; // as_built: it came out of its file with everything in it already, nothing was written to it; head: how it began then
 std::unordered_map<uint32_t, Live> g_live;
 
 uint32_t slot_of(const Tile& t)
@@ -407,6 +415,24 @@ void remember(Part& p)
     if (p.mixed >= 0) { p.was_mix.resize(p.n); std::memcpy(p.was_mix.data(), p.points + p.mixed, 4ull * p.n); }
     p.was_groups.assign(p.groups, p.groups + p.group_bytes); p.wrote = p.was_head;
 }
+// ---- the mouths of tunnels ----
+// The land is one height a place: at the mouth of a tunnel it jumps from the road's height to the hill's, and that step would stand across the opening like a curtain. So the triangles of the step are taken out there; the road's own pieces stand round the opening
+struct Gate { float x = 0, y = 0, z = 0, nx = 1, ny = 0, half = 4; int way = 0; float s = 0; int round = 0, walk = 0; float tall = 7, fall = 0; }; // the middle of the mouth, the way into the hill, half as wide as the opening; how far along its road; fall: so much higher than here the road lies at the outer edge of its front
+constexpr float kPorch = 2.9f, kBack = 1.5f; // so far a tunnel's front stands before the hill, and so far it reaches into it: the step of the land hides behind it. That one is as long as a square of the ground is from corner to corner, and on new maps those are 2 m big
+std::vector<Gate> g_gates;
+float into(const Gate& g, float x, float y) { return (x - g.x) * g.nx + (y - g.y) * g.ny; }
+float beside(const Gate& g, float x, float y) { return std::fabs((x - g.x) * g.ny - (y - g.y) * g.nx); }
+bool gate_near(float x, float y, float half) { return std::any_of(g_gates.begin(), g_gates.end(), [&](const Gate& g) { const float r = half + g.half + 8; return std::fabs(g.x - x) < r && std::fabs(g.y - y) < r; }); }
+size_t corner_bytes(const Part& p) { return 4 * static_cast<size_t>(get<uint32_t>(p.groups, 4)); }
+void holes(Part& p, const Tile& t, const std::vector<V>& P) // a triangle that is taken out becomes a point: all three corners the same
+{
+    const bool near_ = gate_near(t.x, t.y, t.half); if (!near_ && !p.holed) return; const uint32_t groups = get<uint32_t>(p.groups, 0) & 0x7FFFFFFF, n = get<uint32_t>(p.groups, 4), refs_n = get<uint32_t>(p.groups, 8); uint32_t* const w = reinterpret_cast<uint32_t*>(p.groups + p.group_bytes); const uint16_t* const refs = reinterpret_cast<const uint16_t*>(w + n);
+    if (p.was_corners.empty()) p.was_corners.assign(w, w + n); if (p.was_corners.size() != n) return; p.holed = true;
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t v = p.was_corners[i], g = v >> 21; w[i] = v; if (!near_ || g >= groups) continue; const uint32_t first = get<uint32_t>(p.groups + 12 + 16ull * g, 4) & 0xFFFF; float at_[3][2]; bool good = true; for (int k = 0; k < 3 && good; ++k) { const uint32_t r = first + (v >> 7 * k & 127); good = r < refs_n && refs[r] < p.n; if (good) { at_[k][0] = t.x + P[refs[r]].v[0]; at_[k][1] = t.y + P[refs[r]].v[1]; } } if (!good) continue;
+        for (const Gate& q : g_gates) { float lo = 9e9f, hi = -9e9f, side = 9e9f; for (const auto& a : at_) { const float d = into(q, a[0], a[1]); lo = std::min(lo, d); hi = std::max(hi, d); side = std::min(side, beside(q, a[0], a[1])); } if (lo <= 0 && hi > 0 && side < q.half) { w[i] = (v & 127) * 0x4081u | g << 21; break; } }
+    }
+}
 void balls(Part& p, const std::vector<V>& P)
 {
     // the ball around every group of triangles; the bits that say "facing away, skip it" are switched off
@@ -425,8 +451,8 @@ int up_in(const Part& p) { const int* const ax = kAxes[p.axes]; return ax[0] == 
 void bend(Part& p, const Tile& t, float* zlo, float* zhi)
 {
     static std::vector<V> P; static std::vector<uint64_t> q; unpack(p, p.was_head.data(), p.was_place.data(), P); q = p.was_place;
-    const int kz = up_in(p); float a = 9e9f, b = -9e9f;
-    for (V& v : P) { v.v[2] += fresh_change(t.x + v.v[0], t.y + v.v[1]); a = std::min(a, v.v[2]); b = std::max(b, v.v[2]); }
+    Fresh fresh; const int kz = up_in(p); float a = 9e9f, b = -9e9f;
+    for (V& v : P) { v.v[2] += fresh(t.x + v.v[0], t.y + v.v[1]); a = std::min(a, v.v[2]); b = std::max(b, v.v[2]); }
     const float top = kz == 2 ? 65535.f : 16777215.f, step = std::max((b - a) / top, 1e-7f);
     for (uint32_t i = 0; i < p.n; ++i) {
         const uint64_t c = static_cast<uint64_t>(std::clamp(std::floor((static_cast<double>(P[i].v[2]) - a) / step + .5), 0., static_cast<double>(top)));
@@ -437,7 +463,7 @@ void bend(Part& p, const Tile& t, float* zlo, float* zhi)
     if (p.facing >= 0) {
         uint32_t* const f = reinterpret_cast<uint32_t*>(p.points + p.facing);
         for (uint32_t i = 0; i < p.n; ++i) {
-            const float x = t.x + P[i].v[0], y = t.y + P[i].v[1], gx = (fresh_change(x + 1, y) - fresh_change(x - 1, y)) / 2, gy = (fresh_change(x, y + 1) - fresh_change(x, y - 1)) / 2;
+            const float x = t.x + P[i].v[0], y = t.y + P[i].v[1], gx = (fresh(x + 1, y) - fresh(x - 1, y)) / 2, gy = (fresh(x, y + 1) - fresh(x, y - 1)) / 2;
             if (gx == 0 && gy == 0) { f[i] = p.faced[i]; continue; }
             float o[3]; facing(p.faced[i], o, p.plain_facing); f[i] = faced(p.faced[i], o[0] - gx * o[2], o[1] - gy * o[2], o[2], p.plain_facing);
         }
@@ -446,26 +472,52 @@ void bend(Part& p, const Tile& t, float* zlo, float* zhi)
         uint32_t* const m = reinterpret_cast<uint32_t*>(p.points + p.mixed); p.repaint = false; int64_t have = INT64_MIN; const PaintField *f = nullptr, *built_ = nullptr;
         for (uint32_t i = 0; i < p.n; ++i) { const int x = static_cast<int>(std::lround(t.x + P[i].v[0])), y = static_cast<int>(std::lround(t.y + P[i].v[1])); const int64_t k = key(down(x), down(y)); if (k != have) { have = k; const auto g = g_paint.find(k); f = g == g_paint.end() ? nullptr : &g->second; const auto o_ = g_built_paint.find(k); built_ = o_ == g_built_paint.end() ? nullptr : &o_->second; } const uint32_t was = p.was_mix[i], own = f ? (*f)[static_cast<size_t>((y & 63) * 64 + (x & 63))] : 0, much = own >> 24; if (!much || (built_ && own == (*built_)[static_cast<size_t>((y & 63) * 64 + (x & 63))])) { m[i] = was; continue; } p.repaint = true; uint32_t o = was & 0xFF000000; for (int c = 0; c < 24; c += 8) o |= (((was >> c) & 255) * (255 - much) + ((own >> c) & 255) * much + 127) / 255 << c; m[i] = o; }
     }
-    balls(p, P);
+    holes(p, t, P); balls(p, P);
     std::memcpy(p.wrote.data(), p.points, 128); *zlo = std::min(*zlo, a); *zhi = std::max(*zhi, b);
 }
 struct Cost { uint32_t tiles = 0, points = 0; size_t bytes = 0; double work = 0, sent = 0; };
 double now() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / static_cast<double>(q.QuadPart); }(); LARGE_INTEGER c; QueryPerformanceCounter(&c); return static_cast<double>(c.QuadPart) * f; }
+// Every model of a tile has a box of its own, inside of the big one. Blank ground says "flat, on the sea floor" there: raised land vanished as soon as that place deep below it was out of the picture. Only the heights are written; a box that does not look like one stays as it is
+int inner_told(uint8_t* d, float lo, float hi)
+{
+    int n = 0; for (int lod = 0; lod < 4; ++lod) {
+        const uint8_t* const l = get<uint8_t*>(d, 0x50 + 8 * static_cast<size_t>(lod)); if (!l) continue; uint8_t* const* const models = get<uint8_t* const*>(l, 0); if (!models) continue;
+        for (uint32_t i = 0, count = get<uint16_t>(l, 8); i < count; ++i) {
+            const uint8_t* const m = models[i]; uint8_t* const b = m ? get<uint8_t*>(m, 0x18) : nullptr; if (!b) continue; const uint32_t parts = get<uint16_t>(m, 0x10), boxes = parts > 1 ? parts + 1 : 1; // with several parts: one box for all of them, then one for each
+            for (uint32_t k = 0; k < boxes; ++k) { uint8_t* const q = b + 32ull * k; float v[8]; std::memcpy(v, q, 32); bool good = true; for (int e = 0; e < 3; ++e) good = good && std::isfinite(v[e]) && std::isfinite(v[4 + e]) && v[e] <= v[4 + e] && std::fabs(v[e]) < 1e5f && std::fabs(v[4 + e]) < 1e5f; if (!good) break; put<float>(q, 8, lo); put<float>(q, 24, hi); ++n; }
+        }
+    }
+    return n;
+}
 // false = the tile is not in memory, or built in a way this test does not know
+std::unordered_map<int64_t, bool> g_same_field; // asked in this tick already
+bool field_as_built(int64_t k, bool keep) // is this field of the plan just what is built into the map's pieces? One that is missing counts as empty
+{
+    if (keep) if (const auto c = g_same_field.find(k); c != g_same_field.end()) return c->second;
+    const auto same = [k](const auto& a, const auto& b) { const auto i = a.find(k); const auto j = b.find(k); if (i == a.end() && j == b.end()) return true; if (i != a.end() && j != b.end()) return std::memcmp(i->second.data(), j->second.data(), sizeof i->second) == 0; const auto& f = i != a.end() ? i->second : j->second; return std::all_of(f.begin(), f.end(), [](auto v) { return v == 0; }); };
+    const auto fit = g_fit.find(k); bool land; if (fit == g_fit.end()) land = same(g_change, g_built); else { const auto a = g_change.find(k); const auto b = g_built.find(k); land = true; for (size_t i = 0; i < fit->second.size() && land; ++i) land = (a == g_change.end() ? 0.f : a->second[i]) + fit->second[i] == (b == g_built.end() ? 0.f : b->second[i]); }
+    const bool o = land && same(g_paint, g_built_paint); if (keep) g_same_field[k] = o; return o;
+}
+bool all_as_built(const Tile& t, bool keep) // a piece as it was loaded needs nothing: most of them, once the map is built. The editor opens the view wide, and hundreds that were all worked through in one picture stopped the game for half a second
+{
+    const float r = t.half + 3; for (int j = down(static_cast<int>(std::floor(t.y - r))); j <= down(static_cast<int>(std::ceil(t.y + r))); ++j) for (int i = down(static_cast<int>(std::floor(t.x - r))); i <= down(static_cast<int>(std::ceil(t.x + r))); ++i) if (!field_as_built(key(i, j), keep)) return false; return true;
+}
 bool reshape(uint32_t index, Cost& cost, bool force)
 {
     const Tile& t = g_tiles[index]; Live& l = g_live[index]; if (l.slot == UINT32_MAX) l.slot = slot_of(t); if (l.slot == UINT32_MAX) return false;
     uint8_t* const d = model_at(l.slot, t); if (!d) { l.model = nullptr; return false; }
     const double a = now(); std::vector<Part> found; if (!read_parts(d, found) || (t.kind != kTwin && (found.size() != 1 || found[0].n != kTilePoints))) return false; // only plain ground: a few tile names are worn by other things (bridge parts)
+    if (!force && l.as_built && l.model == d && std::memcmp(l.head.data(), found[0].points, 128) == 0) return true;
     bool fresh = l.model != d || l.parts.size() != found.size();
     for (size_t i = 0; !fresh && i < found.size(); ++i) fresh = found[i].points != l.parts[i].points || std::memcmp(found[i].points, l.parts[i].wrote.data(), 128) != 0;
+    if (fresh && !gate_near(t.x, t.y, t.half) && all_as_built(t, !force)) { l.model = d; l.parts.clear(); l.as_built = true; std::memcpy(l.head.data(), found[0].points, 128); return true; } l.as_built = false;
     if (fresh) { l.model = d; l.parts = std::move(found); for (Part& p : l.parts) remember(p); std::memcpy(l.box, d + 0x20, 16); std::memcpy(l.box + 4, d + 0x38, 4); std::memcpy(l.box + 5, d + 0x48, 4); }
     if (!fresh) for (size_t i = 0; i < found.size(); ++i) { Part& p = l.parts[i]; p.card = found[i].card; p.points_where = found[i].points_where; p.groups_where = found[i].groups_where; }
     if (!fresh && !force) return true;
     const Writing writing; float lo = 9e9f, hi = -9e9f; for (Part& p : l.parts) { bend(p, t, &lo, &hi); cost.points += p.n; cost.bytes += p.point_bytes + p.group_bytes; }
-    const float x0 = get<float>(d, 0x30), y0 = get<float>(d, 0x34), x1 = get<float>(d, 0x40), y1 = get<float>(d, 0x44); put<float>(d, 0x38, lo); put<float>(d, 0x48, hi); put<float>(d, 0x28, (lo + hi) / 2);
+    const float x0 = get<float>(d, 0x30), y0 = get<float>(d, 0x34), x1 = get<float>(d, 0x40), y1 = get<float>(d, 0x44); put<float>(d, 0x38, lo); put<float>(d, 0x48, hi); put<float>(d, 0x28, (lo + hi) / 2); inner_told(d, lo, hi);
     put<float>(d, 0x2C, std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (hi - lo) * (hi - lo)) / 2);
-    const double b = now(); for (Part& p : l.parts) send({{p.points, p.point_bytes, p.place >= 0 ? p.card + static_cast<uint64_t>(p.place) : 0, p.points_where, p.place >= 0 ? p.n : 0, p.place, up_in(p)}, {p.groups, p.group_bytes, 0, p.groups_where}}); const double c = now();
+    const double b = now(); for (Part& p : l.parts) send({{p.points, p.point_bytes, p.place >= 0 ? p.card + static_cast<uint64_t>(p.place) : 0, p.points_where, p.place >= 0 ? p.n : 0, p.place, up_in(p)}, {p.groups, p.group_bytes + (p.holed ? corner_bytes(p) : 0), 0, p.groups_where}}); const double c = now();
     ++cost.tiles; cost.work += b - a; cost.sent += c - b; return true;
 }
 
@@ -511,11 +563,29 @@ void obey(const char* t)
     else if (int slide_ = 0; std::sscanf(t, "slide %d %f", &slide_, &x) == 2) set_slider(slide_, x);
     else if (std::strncmp(t, "esc", 3) == 0) U.esc = g_open.load();
     else if (std::strncmp(t, "poked", 5) == 0) g_only_poked = true; else if (int most_ = 0; std::sscanf(t, "most %d", &most_) == 1) { g_most = g_most_wished = static_cast<size_t>(std::clamp(most_, 1, 20000)); g_things_new = true; log("[Sculptor] most: %zu things at once", g_most); }
-    else if (std::strncmp(t, "things", 6) == 0) { size_t there_ = 0, parts_ = 0; for (const Stood& l : g_stood) if (l.state) { ++there_; parts_ += l.part; } log("[Sculptor] things: %zu wanted, %zu there (%zu of them parts of houses), %zu kinds not known, at most %zu", g_wanted, there_, parts_, g_unknown.size(), g_most); }
+    else if (std::strncmp(t, "draw ", 5) == 0) { // tests only: a road half drawn: style, 1 for a bridge, how high above the land, then its bends
+        int style = 1, up_ = 0, n = 0, k_ = 0; float lift_ = 0; if (std::sscanf(t + 5, "%d %d %f%n", &style, &up_, &lift_, &n) != 3) return; R.on = true; R.tool = Draw; R.style = std::clamp(style, 0, Styles - 1); R.look = kStyle[R.style].look; R.bridge = up_ != 0; R.lift = lift_; R.now.clear(); R.start = 0; E.mx = -1;
+        for (const char* q = t + 5 + n; std::sscanf(q, "%f %f%n", &x, &y, &k_) == 2; q += k_) { const float a[3] = {x, y, height(x, y)}; R.now.push_back(bend_here(a)); log("[Sculptor] draw: bend at %.1f %.1f, land %.2f", x, y, a[2]); } }
+    else if (int s0_ = 0, s1_ = 0; std::sscanf(t, "blueprint %d %d", &s0_, &s1_) == 2) { g_plan_alpha = std::clamp(s0_, 0, 255); g_line_alpha = std::clamp(s1_, 0, 255); for (Strip& z : g_plans) { z.bright = -1; z.laid.mark = 0; } } // tests only: how strong its surface and its lines are
+    else if (std::strncmp(t, "things", 6) == 0) { size_t there_ = 0, parts_ = 0; for (const Stood& l : g_stood) if (l.state) { ++there_; parts_ += l.part; } { size_t l_ = 0; for (const Strip& z : g_plans) l_ += z.state == 2 && z.has; log("[Sculptor] blueprint: %zu pieces, %zu lie there, %zu stretches", g_plans.size(), l_, g_plan_shown.size()); } log("[Sculptor] things: %zu wanted, %zu there (%zu of them parts of houses), %zu kinds not known, at most %zu", g_wanted, there_, parts_, g_unknown.size(), g_most); }
     else if (int on_ = 0; std::sscanf(t, "between %d", &on_) == 1) { static const bool can = g_between; g_between = can && on_; g_step_how = on_ > 1; g_back = on_ > 2 ? static_cast<uint32_t>(on_ - 2) : 0; log("[Sculptor] changed ground goes to the card %s, and %u older ones count for the light", !g_between ? "at once" : on_ == 1 ? "between two pictures" : "in step with the picture", g_back.load()); }
     else if (float lens_ = 0; std::sscanf(t, "lens %f", &lens_) == 1) { if (g_open && E.cam) Call().u(E.cam).f(std::clamp(lens_, 5.f, 130.f)).go(0x77262BD6D89991A6); } // tests only: a wider picture; what the mouse points at is still counted with 55 degrees
     else if (float far_ = 0; std::sscanf(t, "sight %f", &far_) == 1) { g_wide_sight = far_; log("[Sculptor] sight %.1f", far_); }
     else if (int id_ = 0; std::sscanf(t, "press %d", &id_) == 1) { const Hit* hit_ = last_hit(id_); log("[Sculptor] press %d: %s", id_, hit_ ? "yes" : "NOT THERE"); if (hit_) { const int x_ = static_cast<int>(hit_->x + hit_->w / 2), y_ = static_cast<int>(hit_->y + hit_->h / 2); std::lock_guard g(g_events_lock); for (const Did w_ : {Did::Move, Did::LeftDown, Did::LeftUp}) g_events.push_back({w_, x_, y_, 0, false, false}); } }
+    else if (int do_ = 0; std::sscanf(t, "act %d", &do_) == 1) { act(do_); log("[Sculptor] act %d", do_); } // tests only, this one and the next three: a button by its number
+    else if (int q_[4]{}; std::sscanf(t, "coat %d %d %d %d", q_, q_ + 1, q_ + 2, q_ + 3) == 4) kCoat[std::clamp(q_[0], 0, Surfaces - 1)].tint = tint(q_[1], q_[2], q_[3]);
+    else if (std::strncmp(t, "sizes ", 6) == 0) { // tests only: how big are these models? Asked for first, measured when the order comes again
+        int n_ = 0; for (const char* q = t + 6; *q;) { char* e_ = nullptr; const uint64_t m_ = std::strtoull(q, &e_, 16); if (e_ == q) break; q = e_; while (*q == ' ') ++q; Call v_; v_.u(m_); if (!v_.go(0xF848F103C6D37271) || !(v_.c.returns[0] & 1)) { log("[Sculptor] size %016llX: not in the game", static_cast<unsigned long long>(m_)); continue; } Call l_; l_.u(m_); const bool in_ = l_.go(0x622A2E49ED7C4747) && (l_.c.returns[0] & 1); if (!in_) { Call().u(m_).u(0).go(0x9DB903CF05D701C5); }
+            alignas(64) uint64_t a_[8]{}, b_[8]{}; Call d_; /* the game writes them as whole vectors: an odd place here faults, and leaves its lock shut */ d_.u(m_).u(reinterpret_cast<uint64_t>(a_)).u(reinterpret_cast<uint64_t>(b_)); if (!d_.go(0x2FAB58182347222A)) continue; float p_[8], r_[8]; std::memcpy(p_, a_, 32); std::memcpy(r_, b_, 32); log("[Sculptor] size %016llX %s lo %.2f %.2f %.2f %.2f hi %.2f %.2f %.2f %.2f", static_cast<unsigned long long>(m_), in_ ? "loaded" : "not loaded", p_[0], p_[1], p_[2], p_[4], r_[0], r_[1], r_[2], r_[4]); if (in_) Call().u(m_).go(0xD742B065B5269106); ++n_; } log("[Sculptor] sizes: %d", n_); }
+    else if (std::sscanf(t, "down %f", &x) == 1) { if (!g_roads.ways.empty()) { const int wid_ = g_roads.ways.back().id; act(IdRoads); act(static_cast<int>(IdRoad) + static_cast<int>(Hand)); Z.ways = {wid_}; for (int i = 0; i < 100 && x > 0; ++i, x -= 1) lift_roads(-1); done_moving(); const std::vector<Gate> m_ = gates_of(*way(wid_)); log("[Sculptor] down: %zu points, %zu mouths", way(wid_)->p.size(), m_.size()); for (const Gate& g_ : m_) log("[Sculptor] mouth at %.1f %.1f %.1f into %.2f %.2f, land over it %.1f", g_.x, g_.y, g_.z, g_.nx, g_.ny, height(g_.x + 2 * g_.nx, g_.y + 2 * g_.ny) - g_.z); clear_picks(); } }
+    else if (int at_ = 0; std::sscanf(t, "sink %d %f", &at_, &x) == 2) { if (!g_roads.ways.empty()) { Way& w_ = g_roads.ways.back(); act(IdRoads); R.tool = Move; Pt.node = 0; Pt.way = w_.id; Pt.point = at_; if (const float* const a_ = point_at()) { point_lift(x); point_done(); const Way* const q2_ = way(Pt.way); log("[Sculptor] sink: point %d by %.1f, now %.1f; %zu stretches, %zu mouths", at_, x, a_[2], q2_ ? q2_->parts.size() : 0, gates_of(*q2_).size()); } else log("[Sculptor] sink: NO such point"); } }
+    else if (int s_ = 0; std::sscanf(t, "surface %d", &s_) == 1) R.look.surface = std::clamp(s_, 0, Surfaces - 1);
+    else if (unsigned long long stuff_ = 0; std::sscanf(t, "stuff %llx", &stuff_) == 1) { uint64_t is_ = 0; int many_ = 0; for (Solid& twin_ : g_solids) if (twin_.state == 2) { is_ = solid_stuff(twin_, stuff_); ++many_; } log("[Sculptor] the material of %d twins is %llx now", many_, static_cast<unsigned long long>(is_)); } // tests: what the solid twins are made of
+    else if (int twin_on_ = 0, twin_way_ = 0; std::sscanf(t, "twins %d %d", &twin_way_, &twin_on_) == 2) { for (Solid& twin_s_ : g_solids) if (twin_s_.state == 2) { Stood twin_l_; twin_l_.h[0] = twin_s_.h[0]; twin_l_.h[1] = twin_s_.h[1]; const uint64_t twin_o_ = twin_on_ != 0; if (twin_way_ == 0) it(twin_l_).u(twin_o_).go(kVisible); else if (twin_way_ == 1) it(twin_l_).u(twin_o_).u(twin_o_).u(twin_o_).go(kSolid); else it(twin_l_).u(twin_o_).go(kFreeze); } } // tests: the unseen solid twins of the roads seen or not, solid or not, held or not
+    else if (std::strncmp(t, "pick", 4) == 0) { if (!g_roads.ways.empty()) { int nth_ = 0; std::sscanf(t, "pick %d", &nth_); const int last_ = nth_ > 0 && nth_ <= static_cast<int>(g_roads.ways.size()) ? g_roads.ways[nth_ - 1].id : g_roads.ways.back().id; act(IdRoads); act(static_cast<int>(IdRoad) + static_cast<int>(Hand)); Z.ways = {last_}; } } // the road that was drawn last, or the one with this number in the list
+    else if (std::strncmp(t, "lay", 3) == 0) { const bool ok_ = finish_road(0); log("[Sculptor] lay: %s, %zu roads", ok_ ? "yes" : "NO", g_roads.ways.size()); if (ok_) { const Way& w_ = g_roads.ways.back(); log("[Sculptor] lay: %zu points, under the land %s", w_.p.size(), under_land(w_) ? "YES" : "no"); } }
+    else if (unsigned long long m_ = 0; std::sscanf(t, "put %llx %f %f %f", &m_, &x, &y, &r) == 4) { Thing h_; h_.model = m_; h_.turn = r; stand(h_, x, y, 0); touch_things(); g_things.push_back(h_); g_things_new = true; end_stroke(); log("[Sculptor] put: %016llX at %.1f %.1f %.1f, %s, %u parts", m_, h_.at[0], h_.at[1], h_.at[2], house_here(m_) ? "in the game" : "NOT IN THE GAME", along(m_).all); }
+    else if (float t_ = 0; std::sscanf(t, "house %f %f %f", &x, &y, &t_) == 3) { for (const Kind& k_ : g_kinds) if (std::string(k_.name) == "With rooms inside") { Thing h_; h_.model = g_items[k_.first].model; h_.turn = t_; stand(h_, x, y, 0); touch_things(); g_things.push_back(h_); g_things_new = true; end_stroke(); log("[Sculptor] house: %016llX at %.1f %.1f %.1f", static_cast<unsigned long long>(h_.model), h_.at[0], h_.at[1], h_.at[2]); break; } }
     else if (std::strncmp(t, "open", 4) == 0) { if (!g_open) g_toggle = true; } else if (std::strncmp(t, "close", 5) == 0) { if (g_open) g_toggle = true; }
     else if (std::sscanf(t, "cam %f %f %f %f %f", &x, &y, &r, &h, &s) == 5) { E.x = x; E.y = y; E.z = r; E.turn = h; E.tilt = s; }
     else if (std::strncmp(t, "state", 5) == 0) log("[Sculptor] state: open %d, camera %.1f %.1f %.1f, tool %s, size %.0f, strength %.1f, undo %zu, redo %zu, waiting %zu, unsaved %d, mouse %.0f %.0f on %d, ground %d %.1f %.1f %.1f, view %.0f %.0f, window %d %d; light: %u kept, %u given again, %u unknown; in step %u: %u sets, %u copies, %u forms of older ground, %u gone, %u failed", g_open.load(), E.x, E.y, E.z, kTool[g_set.tool], g_set.size, g_set.strength, g_undo.size(), g_redo.size(), g_wait.size(), g_unsaved, E.mx, E.my, E.over_, E.hit, E.at[0], E.at[1], E.at[2], g_view_w.load(), g_view_h.load(), g_client_w.load(), g_client_h.load(), g_kept_seen.load(), g_again_given.load(), g_again_unknown.load(), g_step_how.load(), g_step_sets.load(), g_step_copies.load(), g_step_lows.load(), g_step_gone.load(), g_step_failed.load());
@@ -524,16 +594,17 @@ void obey(const char* t)
 std::vector<uint32_t> g_mine; // the tiles that carry changes of ours
 void find_mine()
 {
-    static size_t was[3]{}; static uint32_t k = 0; const size_t n[3] = {g_change.size(), g_paint.size(), g_built.size()}; if (std::memcmp(n, was, sizeof n) == 0 && ++k % 300) return; std::memcpy(was, n, sizeof n);
-    static std::vector<uint8_t> had; had.assign(g_tiles.size(), 0); g_mine.clear(); const auto add = [&](const auto& all) { for (const auto& [f, v] : all) if (const auto l = g_near.find(f); l != g_near.end()) for (const uint32_t t : l->second) if (!had[t]) { had[t] = 1; g_mine.push_back(t); } }; add(g_change); add(g_paint); add(g_built);
+    static size_t was[4]{}; static uint32_t k = 0; const size_t n[4] = {g_change.size(), g_paint.size(), g_built.size(), g_fit.size()}; if (std::memcmp(n, was, sizeof n) == 0 && ++k % 300) return; std::memcpy(was, n, sizeof n);
+    static std::vector<uint8_t> had; had.assign(g_tiles.size(), 0); g_mine.clear(); const auto add = [&](const auto& all) { for (const auto& [f, v] : all) if (const auto l = g_near.find(f); l != g_near.end()) for (const uint32_t t : l->second) if (!had[t]) { had[t] = 1; g_mine.push_back(t); } }; add(g_change); add(g_paint); add(g_built); add(g_fit);
 }
 void came_back() // a tile that left memory and came back is the old one again. Looked for at every tick, so that it has its changes before it is drawn; whether one was loaded afresh at the same place, every tenth time
 {
-    find_mine(); static uint32_t k = 0; ++k; Cost c;
+    find_mine(); static uint32_t k = 0; ++k; Cost c; g_same_field.clear(); const double began = now();
     for (size_t i = 0; i < g_mine.size(); ++i) {
         const uint32_t t = g_mine[i]; if (i % 10 != k % 10) { const auto l = g_live.find(t); if (l == g_live.end() || l->second.slot == UINT32_MAX) continue; uint8_t* const d = model_at(l->second.slot, g_tiles[t]); if (!d) { l->second.model = nullptr; continue; } if (d == l->second.model) continue; }
         reshape(t, c, false);
     }
+    if (const double ms = now() - began; ms > 30) log("[Sculptor] %u tiles that came back took %.0f ms in one picture, %.0f to bend, %.0f to send", c.tiles, ms, c.work, c.sent);
     static uint32_t sum = 0; static double told = 0; sum += c.tiles; if (sum && now() - told > 2000) { log("[Sculptor] %u tiles came back into memory and got their changes again", sum); sum = 0; told = now(); }
 }
 void work()
@@ -598,4 +669,4 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     log("[Sculptor] v%s: %zu tiles in the list, %s", kVersion, g_tiles.size(), ok ? "ready for orders" : "NO ORDERS POSSIBLE");
     return VISE_OK;
 }
-VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*) { front_give(); limits_end(); room_end(); if (g_order) swap_import(kOrderAt, reinterpret_cast<void*>(g_order), nullptr); if (g_copy_form) swap_import(kCopyAt, reinterpret_cast<void*>(g_copy_form), nullptr); if (g_build) swap_import(kBuildAt, reinterpret_cast<void*>(g_build), nullptr); if (g_window) { PostMessageW(g_window, WM_QUIT, 0, 0); } if (g_isle.ok && g_unsaved && !g_dropped) save(); if (g_settings_new) write_settings(); }
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*) { front_give(); limits_end(); idle_back(); wind_back(); prompts_back(); room_end(); if (g_order) swap_import(kOrderAt, reinterpret_cast<void*>(g_order), nullptr); if (g_copy_form) swap_import(kCopyAt, reinterpret_cast<void*>(g_copy_form), nullptr); if (g_build) swap_import(kBuildAt, reinterpret_cast<void*>(g_build), nullptr); if (g_window) { PostMessageW(g_window, WM_QUIT, 0, 0); } if (!save_wait() && !g_dropped) g_unsaved = true; if (g_isle.ok && g_unsaved && !g_dropped) save(); if (g_settings_new) write_settings(); }

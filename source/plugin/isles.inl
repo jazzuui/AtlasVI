@@ -1,6 +1,15 @@
 // isles.inl: a whole new island out of the sea with one click: an uneven coast, a beach, hills in the middle, and a soft slope down to the sea floor
 struct { float size = 250, high = 25; bool green = true; } g_isle_look; bool g_on_water = false; // on water: the mouse meets the sea's surface, not its floor
 float isle_edge(float a, float r) { return r * std::clamp(1 + .30f * bumps(std::cos(a) * 30 + 911, std::sin(a) * 30 - 377), .55f, 1.4f); }
+float isle_round(float a, float r) // the coast without its small notches: the middle of 60 degrees of it
+{
+    static std::array<float, 361> l{}; static float of = 0; static uint32_t seed = 0; if (of != r || seed != g_seed) { std::array<float, 360> e{}; for (int i = 0; i < 360; ++i) e[static_cast<size_t>(i)] = isle_edge(static_cast<float>(i) * 3.14159265f / 180, r); for (int i = 0; i < 360; ++i) { float s = 0, w = 0; for (int k = -45; k <= 45; ++k) { const float q = 1 + std::cos(static_cast<float>(k) * 3.14159265f / 45); s += q * e[static_cast<size_t>((i + k + 360) % 360)]; w += q; } l[static_cast<size_t>(i)] = s / w; } l[360] = l[0]; of = r; seed = g_seed; }
+    const float d = std::clamp((a < 0 ? a + 2 * 3.14159265f : a) * 180 / 3.14159265f, 0.f, 359.99f); const size_t i = static_cast<size_t>(d); return l[i] + (l[i + 1] - l[i]) * (d - static_cast<float>(i));
+}
+float isle_in(float dx, float dy, float r) // how far inside of the coast. The coast is uneven by direction, and all directions meet in the middle: its notches end behind the beach and its big bays before the middle, else folds run to it like a star
+{
+    const float a = std::atan2(dy, dx), edge = isle_edge(a, r), d = std::hypot(dx, dy); if (d >= edge) return edge - d; const float big = isle_round(a, r), notch = (edge - big) * (1 - ease((edge - d) / (r * .3f))), whole = r + (big - r) * ease(d / (big * .8f)); return std::max(0.f, whole + notch - d);
+}
 bool isle_fits(float x, float y) // all of it must lie in open water: the middle, and rings out to a little beyond its coast
 {
     const auto wet = [](float a, float b) { return height(a, b) < -1 && allow_at(static_cast<int>(std::floor(a)), static_cast<int>(std::floor(b))) > .99f; }; if (!wet(x, y)) return false;
@@ -12,9 +21,9 @@ void dress_isle(float x, float y) // golden sand along the coast, grass above it
     for (int fj = down(y0); fj <= down(y1); ++fj) for (int fi = down(x0); fi <= down(x1); ++fi) {
         PaintField* field = nullptr;
         for (int q = std::max(y0, fj * 64); q <= std::min(y1, fj * 64 + 63); ++q) for (int p = std::max(x0, fi * 64); p <= std::min(x1, fi * 64 + 63); ++p) {
-            const float dx = static_cast<float>(p) - x, dy = static_cast<float>(q) - y, in_ = isle_edge(std::atan2(dy, dx), r) - std::hypot(dx, dy); const float a = ease((in_ + 30) / 25) * allow_at(p, q); if (a <= .01f) continue; if (!field) field = &touch_paint(fi, fj);
+            const float dx = static_cast<float>(p) - x, dy = static_cast<float>(q) - y, in_ = isle_in(dx, dy, r); const float a = ease((in_ + 30) / 25) * allow_at(p, q); if (a <= .01f) continue; if (!field) field = &touch_paint(fi, fj);
             const float z = height(static_cast<float>(p), static_cast<float>(q)), n = bumps(static_cast<float>(p) * .7f + 500, static_cast<float>(q) * .7f), grass = ease((z - 1.9f + .5f * n) / 1.1f), leaves = .85f * ease((z - 9 + 5 * n) / 7);
-            const auto part = [](float v) { return static_cast<uint32_t>(std::lround(std::clamp(v, 0.f, 1.f) * 255)); }; (*field)[static_cast<size_t>((q & 63) * 64 + (p & 63))] = part(a) << 24 | part(grass * (1 - leaves)) << 16 | part(1 - grass);
+            const auto part = [](float v) { return static_cast<uint32_t>(std::lround(std::clamp(v, 0.f, 1.f) * 255)); }; float sand_[4], grass_[4], leaf_[4], s[4]; mix_of(Sand_, static_cast<float>(p), static_cast<float>(q), Paint.vary, sand_); mix_of(Grass_, static_cast<float>(p), static_cast<float>(q), Paint.vary, grass_); mix_of(Jungle_, static_cast<float>(p), static_cast<float>(q), Paint.vary, leaf_); for (int i = 0; i < 4; ++i) s[i] = (1 - grass) * sand_[i] + grass * ((1 - leaves) * grass_[i] + leaves * leaf_[i]); (*field)[static_cast<size_t>((q & 63) * 64 + (p & 63))] = part(a) << 24 | part(s[Grass_]) << 16 | part(s[Moss_]) << 8 | part(s[Sand_]);
         }
     }
     tiles_round(x, y, all + 2, wait_for);
@@ -24,7 +33,7 @@ void grow_isle(float x, float y)
 {
     const float r = g_isle_look.size, high = g_isle_look.high; float floor_ = 0; for (int i = 0; i < 16; ++i) floor_ = std::min(floor_, height(x + std::cos(static_cast<float>(i) * .39f) * r, y + std::sin(static_cast<float>(i) * .39f) * r)); const float skirt = std::clamp(-floor_ / kShelf, 20.f, 280.f), all = r * 1.4f + skirt; const int was = g_set.steep; g_set.steep = 0;
     over(x - all, y - all, x + all, y + all, [&](int i, int j, float z, const float*, int) -> float {
-        const float dx = static_cast<float>(i) - x, dy = static_cast<float>(j) - y, d = std::hypot(dx, dy); if (d > all) return 0; const float in_ = isle_edge(std::atan2(dy, dx), r) - d; float w;
+        const float dx = static_cast<float>(i) - x, dy = static_cast<float>(j) - y, d = std::hypot(dx, dy); if (d > all) return 0; const float in_ = isle_in(dx, dy, r); float w;
         if (in_ < 0) w = in_ * kShelf; else { const float beach = std::min(in_ * .05f, 2.2f), k = ease((in_ - 40) / (r * .7f)); w = beach + high * k * std::max(.15f, 1 + .55f * bumps(static_cast<float>(i) * .16f, static_cast<float>(j) * .16f)) + (in_ > 45 ? .35f * bumps(static_cast<float>(i), static_cast<float>(j)) * ease((in_ - 45) / 40) : 0); }
         return std::max(0.f, w - z);
     });

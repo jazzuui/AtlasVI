@@ -126,8 +126,9 @@ def _box(b, o, lo, hi):
     PUT('<3f', b, o + 0x50, *mid)
 
 
-def solid(mould, meshes, start):
-    """these meshes as one solid that begins at byte `start` of a model's file; `mould`: a solid file of the game, for what all of them have in common"""
+def solid(mould, meshes, start, whole=None):
+    """these meshes as one solid that begins at byte `start` of a model's file; `mould`: a solid file of the game, for what all of them have in common.
+    whole: (low, high) = every box in it is this one, those of its search tree too. Then the points may be moved about in it while the game runs"""
     base = BASE + start
     n = bytearray(mould[:HEAD])
     still = mould[at(mould, 0x78):at(mould, 0x78) + 64]
@@ -143,7 +144,7 @@ def solid(mould, meshes, start):
         points, shapes = m.points, m.shapes
         if not 0 < len(points) < 65535 or not 0 < len(shapes) < 65535:
             raise ValueError('a solid with %d points and %d shapes' % (len(points), len(shapes)))
-        order, rows, head, many = tree([box_of(points, s) for s, _, _ in shapes], LEAF)
+        order, rows, head, many = tree([whole or box_of(points, s) for s, _, _ in shapes], LEAF)
         shapes = [shapes[i] for i in order]
         stuff = list(dict.fromkeys(a for _, a, _ in shapes))
         marks = list(dict.fromkeys(b for _, _, b in shapes))
@@ -160,7 +161,7 @@ def solid(mould, meshes, start):
         mid = GET('<3f', struct.pack('<3f', *[(a + b) / 2 for a, b in zip(lo, hi)]))
         q = GET('<3f', struct.pack('<3f', *[max((b - a) / 2, .01) / 32766 for a, b in zip(lo, hi)]))
         all_ = [box_of(points, s) for s, _, _ in shapes]
-        low, high = [min(b[0][a] for b in all_) for a in range(3)], [max(b[1][a] for b in all_) for a in range(3)]
+        low, high = whole or ([min(b[0][a] for b in all_) for a in range(3)], [max(b[1][a] for b in all_) for a in range(3)])
         c = bytearray(m.head)
         _box(c, 0, low, high)
         c[0x60:0x70] = ONE

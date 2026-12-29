@@ -23,7 +23,7 @@ std::vector<Section> stretch(int from, float sa, int to, float sb)
     for (size_t k = 0; k < n.size() + 1; ++k) { const Stop* q = at_(id); if (!q) return {}; if (q->by == from) { const bool out = id == a->to && std::fabs(q->d - (la - sa)) < .01f; o.push_back({from, out ? sa : 0, out ? la : sa, out}); std::reverse(o.begin(), o.end()); return o; } const Way* w = way(q->by); if (!w) return {}; const bool fw = w->to == id; o.push_back({w->id, 0, long_(*w), fw}); id = fw ? w->from : w->to; }
     return {};
 }
-bool same_look(const Look& a, const Look& b) { return a.there == b.there && a.back == b.back && std::fabs(a.lane - b.lane) < .01f && std::fabs(a.mid - b.mid) < .01f && std::fabs(a.shoulder - b.shoulder) < .01f && a.surface == b.surface && a.traffic == b.traffic && a.sits == b.sits; }
+bool same_look(const Look& a, const Look& b) { return a.there == b.there && a.back == b.back && std::fabs(a.lane - b.lane) < .01f && std::fabs(a.mid - b.mid) < .01f && std::fabs(a.shoulder - b.shoulder) < .01f && a.surface == b.surface && a.traffic == b.traffic && a.sits == b.sits && a.round == b.round && a.walk == b.walk && a.tall == b.tall; }
 void weld(int id) // two pieces of the same kind that only a cut has parted are one road again
 {
     const Node* const n = node(id); if (!n || n->ring || n->old >= 0 || arms(id) != 2) return; Way *a = nullptr, *b = nullptr; for (Way& w : g_roads.ways) { if (w.to == id) a = &w; if (w.from == id) b = &w; }
@@ -37,7 +37,7 @@ float upgrade(const std::vector<Section>& all, const Look& look, const char* sty
     for (const Section& q : all) {
         Way* w = way(q.way); if (!w) continue; const float len = long_(*w); float a = q.a < 8 ? 0 : q.a, b = len - q.b < 8 ? len : q.b; if (b - a < 1) continue; int id = q.way, seg; float t; // a rest of less than 8 m is not worth a piece of its own
         if (b < len) { where(w->p, b, &seg, &t); split(id, seg, t); } if (a > 0) { where(way(id)->p, a, &seg, &t); const size_t n = g_roads.ways.size(); split(id, seg, t); if (g_roads.ways.size() > n) id = g_roads.ways.back().id; }
-        w = way(id); if (look.back == 0 && !q.forward) turn_round(*w); { const int sits = w->look.sits; w->look = look; w->look.sits = sits; } w->style = style; find_parts(*w); done += b - a; mine.push_back(id); ends.push_back(w->from); ends.push_back(w->to);
+        w = way(id); if (look.back == 0 && !q.forward) turn_round(*w); { const Look was_ = w->look; w->look = look; w->look.sits = was_.sits; w->look.round = was_.round; w->look.walk = was_.walk; w->look.tall = was_.tall; } w->style = style; find_parts(*w); done += b - a; mine.push_back(id); ends.push_back(w->from); ends.push_back(w->to);
     }
     if (fit) fit_ways({mine.begin(), mine.end()}); for (const int id : ends) weld(id); return done;
 }

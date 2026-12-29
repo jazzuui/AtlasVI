@@ -63,7 +63,7 @@ void story_back()
 {
     float c[3], g[3]; std::memcpy(c, Y.start, 12); if (height(c[0], c[1]) > 1 && good_place(c[0], c[1], g)) { std::memcpy(c, g, 12); c[2] += 1.05f; } else Y.lift = now() + 20000;
     me().u(1).u(1).go(kNoTasks); P.thread = thread_now(); me().u(1).go(kFreeze); std::memcpy(P.home, c, 12); std::memcpy(P.to, c, 12); place_me(c); Call().v(c[0], c[1], c[2]).v(0, 0, 0).go(kFocus); Call().go(kViewBack); see_me(false); P.landing = true; P.since = now();
-    if (Y.film) { Y.film = false; set_hour(10); } log("[Sculptor] the story is over here: the character goes to the starting spot, %.1f %.1f %.1f", c[0], c[1], c[2]); // the film plays at three in the night
+    if (Y.film) { Y.film = false; set_hour(S.hour >= 0 ? S.hour : 10); } log("[Sculptor] the story is over here: the character goes to the starting spot, %.1f %.1f %.1f", c[0], c[1], c[2]); // the film plays at three in the night
 }
 void story_lift() // solid ground that the plan does not know: up on top of it
 {

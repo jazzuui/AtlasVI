@@ -11,7 +11,7 @@ template <class M> void put_fields(std::string& o, const M& m) { put(o, static_c
 template <class M> void take_fields(Taker& t, M& m) { const uint32_t n = t.get<uint32_t>(); for (uint32_t i = 0; i < n && !t.bad; ++i) { const int64_t k = t.get<int64_t>(); auto& f = m[k]; f = t.get<typename M::mapped_type>(); } }
 std::string step_text(Step& s) // the roads, things and sea are written by the plan's own hands: they stand in for the present ones for a moment
 {
-    std::string o; put_fields(o, s.land); put(o, static_cast<uint8_t>((s.roads ? 1 : 0) | (s.things ? 2 : 0) | (s.paint ? 4 : 0) | (s.sea ? 8 : 0)));
+    std::string o; o.reserve(s.land.size() * (sizeof(Field) + 8) + (s.paint ? s.paint->size() * (sizeof(PaintField) + 8) : 0) + 4096); put_fields(o, s.land); put(o, static_cast<uint8_t>((s.roads ? 1 : 0) | (s.things ? 2 : 0) | (s.paint ? 4 : 0) | (s.sea ? 8 : 0)));
     if (s.roads) { std::swap(*s.roads, g_roads); put_text(o, roads_text()); std::swap(*s.roads, g_roads); } if (s.things) { std::swap(*s.things, g_things); put_text(o, things_text()); std::swap(*s.things, g_things); }
     if (s.paint) put_fields(o, *s.paint); if (s.sea) { std::swap(*s.sea, g_sea); put(o, static_cast<uint8_t>(g_sea.any)); put_text(o, sea_text()); std::swap(*s.sea, g_sea); } return o;
 }
@@ -21,11 +21,16 @@ bool read_step(const std::string& b, Step& s)
     if (has & 1) { s.roads.emplace(); std::swap(*s.roads, g_roads); json([](const J& j) { return read_roads(j); }); std::swap(*s.roads, g_roads); } if (has & 2) { s.things.emplace(); std::swap(*s.things, g_things); json([](const J& j) { return read_things(j); }); std::swap(*s.things, g_things); }
     if (has & 4) { s.paint.emplace(); take_fields(t, *s.paint); } if (has & 8) { s.sea.emplace(); const bool any = t.get<uint8_t>() != 0; std::swap(*s.sea, g_sea); json([](const J& j) { read_sea(j); return true; }); g_sea.any = any; std::swap(*s.sea, g_sea); } return fine && !t.bad && t.p == b.size();
 }
-void write_steps(uint64_t mark) // called right after a save
+struct StepTexts { std::vector<std::string> l[2]; }; // all steps as text: made in one go, written later
+StepTexts steps_now()
 {
-    std::string all; size_t room = g_steps_most; std::vector<std::string> l[2]; for (int q = 0; q < 2; ++q) { std::vector<Step>& v = q ? g_redo : g_undo; for (size_t i = v.size(); i-- > 0;) { size_t rough = (v[i].land.size() + (v[i].paint ? v[i].paint->size() : 0)) * (sizeof(Field) + 8); if (rough > room) break; std::string t = step_text(v[i]); if (t.size() + 4 > room) break; room -= t.size() + 4; l[q].push_back(std::move(t)); } }
+    StepTexts o; size_t room = g_steps_most; auto& l = o.l; for (int q = 0; q < 2; ++q) { std::vector<Step>& v = q ? g_redo : g_undo; for (size_t i = v.size(); i-- > 0;) { size_t rough = (v[i].land.size() + (v[i].paint ? v[i].paint->size() : 0)) * (sizeof(Field) + 8); if (rough > room) break; std::string t = step_text(v[i]); if (t.size() + 4 > room) break; room -= t.size() + 4; l[q].push_back(std::move(t)); } } return o;
+}
+void write_steps(const std::wstring& dir, uint64_t mark, const StepTexts& s) // called right after a save, by the helper of saver.inl
+{
+    const auto& l = s.l; std::string all; { size_t n = 64; for (const auto& v : l) for (const std::string& t : v) n += t.size() + 4; all.reserve(n); }
     put(all, kStepsMark); put(all, mark); for (const auto& v : l) { put(all, static_cast<uint32_t>(v.size())); for (size_t i = v.size(); i-- > 0;) put_text(all, v[i]); }
-    const std::wstring d = g_isle.edits + L"\\"; if (!write_all(d + L"steps.new", all.data(), all.size()) || !MoveFileExW((d + L"steps.new").c_str(), (d + L"steps.bin").c_str(), MOVEFILE_REPLACE_EXISTING)) log("[Sculptor] the steps for Undo could not be written");
+    const std::wstring d = dir + L"\\"; if (!write_all(d + L"steps.new", all.data(), all.size()) || !MoveFileExW((d + L"steps.new").c_str(), (d + L"steps.bin").c_str(), MOVEFILE_REPLACE_EXISTING)) log("[Sculptor] the steps for Undo could not be written");
 }
 void read_steps(uint64_t mark)
 {

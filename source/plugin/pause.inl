@@ -9,15 +9,15 @@ void pause_end(bool back) // the pause menu has its keys and buttons again; back
 }
 void pause_act(int id)
 {
-    if (id == IdOverBack) M.leaving = true; else if (id >= IdBind && id < IdBind + static_cast<int>(Binds)) catch_line(id - IdBind); else if (id == IdKeysBack) keys_back();
+    if (id == IdOverBack) M.leaving = true; else if (id >= IdBind && id < IdBind + static_cast<int>(Binds)) catch_line(id - IdBind); else if (id == IdKeysBack) keys_back(); else if (id == IdKeyYes || id == IdKeyNo) ask_done(id == IdKeyYes);
     else if (id == IdQuitSave && !M.closing) { if (g_unsaved && !g_dropped && !save()) { say("Could not save, so the game stays open", kRed, 6); return; } if (g_settings_new) write_settings(); M.closing = true; M.since = now(); if (const HWND w = game_window()) PostMessageW(w, WM_CLOSE, 0, 0); log("[Sculptor] Quit in the pause menu: the game is asked to close"); }
 }
 void pause_said(Page& p) { if (now() < E.say_until) words(p.x + p.in, p.y, cut(E.say, 15 * p.s, p.full), 15 * p.s, E.say_colour, VISE_TEXT_WEIGHT_SEMIBOLD); p.y += 25 * p.s; }
 void pause_keys(float s)
 {
     Page p(s, g_view_w / 2 - 390 * s, std::max(16 * s, (g_view_h - M.tall) / 2), 780); p.title("AtlasVI Keybinds"); icon(kIconClose, p.x + p.w - 38 * s, p.top + 13 * s, 22 * s, mix(kDim, kText, warm(IdOverBack)), 2 * s); hit(p.x + p.w - 44 * s, p.top + 8 * s, 34 * s, 32 * s, IdOverBack); p.note(kBindHint);
-    const float y = p.y, w = (p.full - 32 * s) / 2; for (const int q : {0, 1, 2}) bind_lines(p, q, p.x + p.in, w); const float low = p.y; p.y = y; for (const int q : {3, 4}) bind_lines(p, q, p.x + p.in + w + 32 * s, w); p.y = std::max(low, p.y);
-    p.note("If another line has it already, the two swap. F2 to F11 and Insert are often used by other mods."); pause_said(p); p.pair("Put all keys back", IdKeysBack, false, "Back to the pause menu", IdOverBack, false); p.end(); M.tall = p.y - p.top + 8 * s;
+    const float y = p.y, w = (p.full - 32 * s) / 2; for (const int q : {0, 1, 2, 4}) bind_lines(p, q, p.x + p.in, w); const float low = p.y; p.y = y; for (const int q : {3, 5}) bind_lines(p, q, p.x + p.in + w + 32 * s, w); p.y = std::max(low, p.y);
+    p.note("A key can do several things: AtlasVI asks first. F2 to F11 and Insert are often used by other mods."); pause_said(p); p.pair("Put all keys back", IdKeysBack, false, "Back to the pause menu", IdOverBack, false); p.end(); M.tall = p.y - p.top + 8 * s; key_box(s);
 }
 void pause_quit(float s)
 {
@@ -30,7 +30,7 @@ void pause_picture()
     const float sx = g_client_w > 0 ? g_view_w / static_cast<float>(g_client_w) : 1, sy = g_client_h > 0 ? g_view_h / static_cast<float>(g_client_h) : 1; const auto under = [&] { int id = 0; for (const Hit& h : g_hits) if (E.mx >= h.x && E.mx < h.x + h.w && E.my >= h.y && E.my < h.y + h.h) id = h.id; return id; };
     for (const Event& e : ev) {
         if (M.leaving || M.closing) break; if (e.what == Did::Move && !e.v) { E.mx = static_cast<float>(e.x) * sx; E.my = static_cast<float>(e.y) * sy; } else if (e.what == Did::LeftDown) { E.mx = static_cast<float>(e.x) * sx; E.my = static_cast<float>(e.y) * sy; const int id = under(); if (g_catch >= 0 && (id < IdBind || id >= IdBind + static_cast<int>(Binds))) g_catch = -1; pause_act(id); }
-        else if (e.what == Did::KeyDown && e.v > 0 && e.v < 256) { if (g_catch >= 0) catch_down(e.v, held_with(e)); else if (e.v == VK_ESCAPE || e.v == VK_BACK) M.leaving = true; else if (e.v == VK_RETURN && g_over == 2) pause_act(IdQuitSave); } else if (e.what == Did::KeyUp && g_catch >= 0) catch_up(e.v, held_with(e));
+        else if (e.what == Did::KeyDown && e.v > 0 && e.v < 256) { if (AskKey.to >= 0) { if (e.v == VK_ESCAPE || e.v == VK_RETURN) ask_done(e.v == VK_RETURN); } else if (g_catch >= 0) catch_down(e.v, held_with(e)); else if (e.v == VK_ESCAPE || e.v == VK_BACK) M.leaving = true; else if (e.v == VK_RETURN && g_over == 2) pause_act(IdQuitSave); } else if (e.what == Did::KeyUp && g_catch >= 0) catch_up(e.v, held_with(e));
     }
     if (g_settings_new && g_catch < 0) write_settings(); // no tick comes that would do it
     if (M.closing && now() - M.since > 15000) { M.closing = false; say("The game did not close. Alt + F4 does it too", kRed, 10); }
@@ -42,7 +42,7 @@ void pause_picture()
 int32_t VISE_CALL pause_picked(void* which, vise_handle_t entry)
 {
     if (g_open || g_over) return 1; if (now() - M.ran < 300) return 0; // the game runs: a press for the phone or another screen, which VISE still gives to the row that was picked last
-    { std::lock_guard g(g_events_lock); g_events.clear(); } M.from = entry; M.moved = 0; M.leaving = M.closing = false; M.up = 0; M.since = now(); g_catch = -1; E.mx = E.my = -1; E.say_until = 0; g_hits.clear(); const int page = static_cast<int>(reinterpret_cast<intptr_t>(which));
+    { std::lock_guard g(g_events_lock); g_events.clear(); } M.from = entry; M.moved = 0; M.leaving = M.closing = false; M.up = 0; M.since = now(); g_catch = AskKey.to = -1; E.mx = E.my = -1; E.say_until = 0; g_hits.clear(); const int page = static_cast<int>(reinterpret_cast<intptr_t>(which));
     if (const auto how = g_host->set_pause_page_active(g_host->ctx, entry, 1); how != VISE_OK) { log("[Sculptor] our page in the pause menu got no buttons (%d), it stays closed", static_cast<int>(how)); return 1; } g_over = page; log("[Sculptor] pause menu: %s", page == 1 ? "Keybinds" : "Quit"); return 1;
 }
 int32_t VISE_CALL pause_command(void*, vise_handle_t, const vise_pause_command_v1*) { return g_over ? 1 : 0; } // the menu behind our page does nothing meanwhile

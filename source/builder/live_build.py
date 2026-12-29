@@ -63,10 +63,19 @@ def read(folder, area):
     return plan, add, paint, moved, painted
 
 
+def _mouths(plan):
+    """the mouths of the plan's tunnels, [x, y, nx, ny, half, z] each (the editor writes them; none when the map has no tunnel). One that is not six numbers stops the build: a closed mouth stops a car"""
+    M = plan.get('mouths') or []
+    if any(not isinstance(m, list) or len(m) != 6 or any(not isinstance(v, (int, float)) for v in m) for m in M):
+        raise ValueError('the mouths of the tunnels in this plan are of another kind')
+    return [[float(v) for v in m] for m in M]
+
+
 def block(a):
     """all changed files of one block of 4 km: its pieces and its solid ground"""
-    (x, y, w, h), flat, files, solids, add, paint, moulds, out = a
+    (x, y, w, h), flat, files, solids, add, paint, moulds, out, mouths = a
     x0, y0, w, h, d = x - EDGE, y - EDGE, w + 2 * EDGE + 1, h + 2 * EDGE + 1, fast()
+    d.set_mouths((ctypes.c_double * (6 * len(mouths) or 1))(*[v for m in mouths for v in m]), len(mouths))      # the mouths of tunnels: the solid ground stays open there (mouths.hpp)
     H, W = (ctypes.c_float * (w * h))(), (ctypes.c_uint8 * (4 * w * h))()
     top = d.part_land(H, W, w, h, x0, y0, flat, len(add), mapart.whole([v for f in add for v in f]), b''.join(add.values()), len(paint), mapart.whole([v for f in paint for v in f]), b''.join(paint.values()))
     if top > HIGHEST:
@@ -102,6 +111,7 @@ def build(folder, world, out, log):
     plan, add, paint, moved, painted = read(os.path.join(out, 'built'), G['area'])
     say('Read %d moved points and %d painted ones' % (moved, painted))
     fields = set(add) | set(paint)
+    mouths = _mouths(plan)
 
     def touched(x, y, w, more):
         """does a stroke reach into this square, or `more` metres beside it?"""
@@ -129,7 +139,7 @@ def build(folder, world, out, log):
         if files[k] or solids[k]:
             def mine(D):
                 return {f: v for f, v in D.items() if x - 128 <= FIELD * f[0] < x + w + 128 and y - 128 <= FIELD * f[1] < y + h + 128}
-            A.append(((x, y, w, h), G['flat'], files[k], solids[k], mine(add), mine(paint), moulds, out))
+            A.append(((x, y, w, h), G['flat'], files[k], solids[k], mine(add), mine(paint), moulds, out, mouths))
     M = mapart.jobs(add, paint, plan, os.path.join(out, 'stream'), G['flat'], moulds, stream)
     if A:
         say('Shaping %d pieces of ground and %d views from afar' % (near, sum(map(len, files))))

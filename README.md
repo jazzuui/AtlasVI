@@ -30,26 +30,26 @@ A port is the program that runs the game on your PC. We tested AtlasVI with thes
 
 | Port | With VISE | How it went | Can AtlasVI's launcher start it? |
 | --- | --- | --- | --- |
-| [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases) | 1.2.0 and 0.9.7 | Works: every tool, roads, whole houses, Save and Build, and AtlasVI Travel | Yes |
-| VODKA 0.8.1 | 1.2.0 and 0.9.7 | Works, AtlasVI was made with it | Yes |
+| [Vodka Continued 1.1.3 and 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases) | 1.2.1 and 1.2.0 (1.1.2: 1.2.0 and 0.9.7) | Works: every tool, roads, whole houses, Save and Build, and AtlasVI Travel | Yes |
+| VODKA 0.8.1 | 1.2.1, 1.2.0 and 0.9.7 | Works, AtlasVI was made with it | Yes |
 | Suspect 2.4.0 | 0.9.7 | Works: every tool, roads, whole houses and Save. We copied AtlasVI's files into the port ourselves and started it without the launcher | Not yet |
 | coroq 1.5.1 | 0.9.7 | Works: every tool, roads, whole houses and Save, but fewer things show at once. We copied AtlasVI's files into the port ourselves and started it without the launcher | Not yet |
 | Any other port | - | We have not tried it | No |
 
-All of them with game build 1.0.2.1, on one PC with an NVIDIA RTX 4090. The long tests of every tool were made with VISE 0.9.7; with 1.2.0 we tried the most important things again. We have not tried an AMD card yet.
+All of them with game build 1.0.2.1, on one PC with an NVIDIA RTX 4090. The long tests of every tool were made with VISE 0.9.7; with 1.2.0 and 1.2.1 we tried the most important things again. We have not tried an AMD card yet.
 
 ## What it does
 
 | Page | What you can do there |
 | --- | --- |
 | **Terrain** | Raise, lower, smooth, flatten, slope and roughen the land, or grow a new island out of the sea. Hold Alt and click to take a height, then flatten other places to it. |
-| **Paint** | Paint golden sand, mossy sand, fresh grass or jungle leaves on the ground, or take your paint away again. |
-| **Sea** | Choose the color of the waves, from turquoise to rose. Give a place in the sea its own waves, or make the water calm there. |
-| **Roads** | Draw paths, streets, highways, one-way roads and ramps in six surfaces, on the ground or as bridges, with bends, tunnels and roundabouts. Roads that meet become a junction. Pick roads with the hand tool, raise them, upgrade them or a part of them, or take them away. Every tool remembers its own settings. |
+| **Paint** | Paint golden sand, mossy sand, fresh grass or jungle leaves on the ground, with more or less variation, or take your paint away again. |
+| **Sea** | Paint the color of the waves, from turquoise to rose, waves of your own and calm water, all with a brush. An overlay shows where you painted. |
+| **Roads** | Draw paths, streets, highways, one-way roads and ramps in six surfaces, straight, as a bend or as a long curve, on the ground or as bridges, with roundabouts. Roads that meet become a junction. Lower a road into a hill and it becomes a tunnel, square or round, 7 to 12 m high, with sidewalks if you want them. Pick roads with the hand tool, bend them, raise them, upgrade them or a part of them, or take them away. Every tool remembers its own settings. |
 | **Library** | Place about 15,600 things from the game in 12 groups, one by one or in a row along a road. 118 of them are whole houses, 25 with furnished rooms to walk into. Each thing has a small picture and a name you can search for. Pick several at once and move, turn or raise them. |
 | **Theme** | Pick the light and colors of your map, from Tropical to Winter Wonderland, or mix your own. |
 | **Player** | Your character: who you are, noclip, invincible, invisible, run speed, no police, nobody notices you and more. |
-| **Settings** | Size and colors of the menus (Lagoon, Sunset or Neon night), kilometers or miles, camera sensitivity, time of day, map border, fog on the big map, phone popups and keybinds. Click the left edge of a setting, or press the mouse wheel on it, to put it under **Favorites**, where you can drag them into your own order. |
+| **Settings** | Size and colors of the menus (Lagoon, Sunset or Neon night), where the menus stand and how see-through they are, kilometers or miles, camera sensitivity, time of day, map border, fog on the big map, phone popups, idle view and keybinds. Click the left edge of a setting, or press the mouse wheel on it, to put it under **Favorites**, where you can drag them into your own order. |
 
 The houses, pictures and names come out of the game, so they are not in the download. The launcher makes them on your own PC, out of your own copy: that is the button **Fill the Library**.
 
@@ -81,9 +81,9 @@ The maps and folders in the picture are made up, they are only examples.
 You need:
 
 - your own legal copy of the game, build 1.0.2.1
-- a port with the game running in it: [Vodka Continued 1.1.2](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. It can't start Suspect and coroq yet: there you have to copy AtlasVI's files into the port yourself. A launcher that starts them too comes later.
+- a port with the game running in it: [Vodka Continued 1.1.3](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. It can't start Suspect and coroq yet: there you have to copy AtlasVI's files into the port yourself. A launcher that starts them too comes later.
 - a save in that port. Start the game with it once, answer its first questions and play until the prologue is over and you can walk around freely. **We don't recommend a save from the prologue:** it works, but it looks messy.
-- [VISE 1.2.0](https://github.com/letilav0/VISE/releases/tag/v1.2.0) in that port. VISE 0.9.7 works too. Other versions of the port or of VISE may work, but we haven't tried them.
+- [VISE 1.2.1](https://github.com/letilav0/VISE/releases/tag/v1.2.1) in that port. VISE 1.2.0 and 0.9.7 work too. Other versions of the port or of VISE may work, but we haven't tried them.
 - [Python](https://www.python.org) 3.10 or newer. It runs the tools that make the open sea, fill the Library and build your land.
 - [OpenRage](https://github.com/openragee/openrage), unpacked anywhere. The launcher uses it to take what it needs out of your own game.
 - a drive with the NTFS file system and about 8 GB of free room (about 6 GB of it stays in use), more for big maps
@@ -93,7 +93,7 @@ Then:
 1. Download the newest release and unpack it into a folder of its own, for example `D:\AtlasVI`. Not into the folder of the game or of your port.
 2. Start `AtlasVI Launcher.exe` and look at **Settings**: it has to know where the game, your port, its saves and OpenRage are.
 3. Press **Make my Empty Canvas**. That is the open sea every new map starts with, made out of your own game. You only need it once.
-4. Press **Fill the Library**. That makes the whole houses, the small pictures and the names, also out of your own game. AtlasVI works without it too, but then those things stay empty.
+4. Press **Fill the Library**. That makes the whole houses, the small pictures, the names and what makes your roads solid, also out of your own game. AtlasVI works without it too, but then those things stay empty and roads are only pictures.
 5. Press **New map** and give your map a name, then press **Open** and start building. The first start also makes AtlasVI's own copy of your port, about 600 MB, without your other mods. If you change to another port later, choose its folder in **Settings**, and AtlasVI takes a copy of that one.
 
 Steps 3 and 4 took a little over 2 minutes together on our PC. [The first start, step by step](FIRST-START.md) shows how long each part took, and on what kind of PC.
@@ -119,7 +119,7 @@ Good to know:
 - **The game's own map follows after a restart.** New land and roads show up on it the next time you open your map. After a very big build, close and open your map once too, so everything shows.
 - **Close the game asks first** if you have changed something: Save and quit, Quit without saving, or Cancel. Without saving, you get back the plan of your last Save, and what you left out is kept in the folder `left out` beside your plan until the next time you quit that way.
 - Your plan also saves itself about a minute after a change, and Ctrl+Z undoes a step. The last ten saves are kept in the folder `saves` beside your plan.
-- **Things are solid, roads are not yet.** You can walk through a house and stand on its porch; plants, wires and a few other things let you through. A road you only see: you drive on the land under it, and through a bridge you fall.
+- **Things and roads are solid.** You can walk through a house, stand on its porch and drive over your bridges; plants, wires and a few other things let you through. The solid part of the roads is made together with the Library: before you press **Fill the Library** (or **Update the Library** after an older version), a road is only a picture.
 - **Your own save is safe.** AtlasVI plays on a copy of it, and the copy is removed when the game closes. Nothing you do on the map goes into your story.
 - **Your other mods stay out** of the game while you use AtlasVI. They are back the next time you start the game the usual way.
 
@@ -157,6 +157,7 @@ This is the first version. A better one comes later.
 | Esc | Let go, then a menu: go on, save and leave the editor, or close the game |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+S | Save and build |
+| Ctrl+F | On the page Roads: put the picked road on the ground |
 | O | Noclip: Space goes up, Ctrl goes down |
 | H | Hide or show the cars you called |
 
@@ -194,7 +195,7 @@ source\launcher\build.cmd           makes "AtlasVI Launcher.exe"
 source\tests\test.cmd <folder>      runs the editor's tests and writes into that folder
 ```
 
-The plugin only works with game build 1.0.2.1. We tested it in Vodka Continued 1.1.2, VODKA 0.8.1, Suspect 2.4.0 and coroq 1.5.1. The table under [Which ports it was tested on](#which-ports-it-was-tested-on) says with which VISE.
+The plugin only works with game build 1.0.2.1. We tested it in Vodka Continued 1.1.3 and 1.1.2, VODKA 0.8.1, Suspect 2.4.0 and coroq 1.5.1. The table under [Which ports it was tested on](#which-ports-it-was-tested-on) says with which VISE.
 
 ## A map
 
@@ -263,14 +264,14 @@ Small maps need much less. Drawing and saving a plan in AtlasVI takes hardly any
 Ideas we want to work on next, without dates and in no fixed order:
 
 - a **Finished** check mark: only a map you have marked as finished can be reached from the game you normally play
-- roads and bridges you can drive on
 - a launcher that starts more ports, Suspect and coroq first
 - template maps, for everyone who doesn't want to start from scratch
 - colors of your own for the menus
 - bigger maps
-- taking a newer VISE along from your port by itself
 - brushes for trees and bushes that you put together yourself
 - choosing the weather and how time runs
+- rock on steep land, and to paint with
+- changing to any other map without a new start of the game
 - seasons
 - maybe controller support
 

@@ -2,7 +2,7 @@
 using System; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("AtlasVI Launcher")]
 [assembly: System.Reflection.AssemblyProduct("AtlasVI")]
-[assembly: System.Reflection.AssemblyVersion("1.13.0.0")] // the same number as the editor's, kVersion in plugin\sculptor.cpp
+[assembly: System.Reflection.AssemblyVersion("1.14.0.0")] // the same number as the editor's, kVersion in plugin\sculptor.cpp
 namespace AtlasVI
 {
     static class Program

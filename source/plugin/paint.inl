@@ -1,31 +1,43 @@
 // paint.inl: painting the ground: sand, moss, grass, jungle. The game's fine ground mixes four pictures by four numbers at every point; painting changes these numbers, the pictures are the map's own.
 // One number a metre: three weights and how much of it is painted (0 = the ground as it was). The far ground has one plain picture and stays as it is until the island is built.
+struct Folder { const char* name; int n, l[4]; }; // materials by kind, on the Paint and the Roads page
 enum Soil { Sand_, Moss_, Grass_, Jungle_, Before_ }; constexpr int Soils = 5;
 constexpr const char* kSoil[Soils] = {"Golden sand", "Mossy sand", "Fresh grass", "Jungle leaves", "As it was"}; constexpr const char* kSoilKey[4] = {"golden sand", "mossy sand", "fresh grass", "jungle leaves"};
 constexpr const char* kSoilHelp[Soils] = {"Beaches and bare paths", "Sand with green in it, good for edges", "Meadows. Covers old sand roads too", "Dark leaves on the ground, for under the trees", "Takes your paint away again"};
-constexpr float kSoilWeight[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {0, 0, 0}};
-struct { bool on = false; int soil = Grass_; } Paint;
+constexpr Folder kSoilFolder[] = {{"Sand", 2, {Sand_, Moss_}}, {"Grass", 2, {Grass_, Jungle_}}}; constexpr int SoilFolders = 2; constexpr float kSoilWeight[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {0, 0, 0}};
+struct { bool on = false; int soil = Grass_; float vary = .6f; } Paint; // vary: how much of the other grounds is mixed in, in patches. One picture alone repeats every few metres, and a big meadow of it looks knitted
+void mix_of(int soil, float x, float y, float vary, float* s) // the four shares at this place: patches of some 40 m, broken up by smaller ones
+{
+    const struct Same { uint32_t was = g_seed; Same() { g_seed = 7; } ~Same() { g_seed = was; } } same; /* the patches of a map stay where they are, whatever new island or rough ground came between */ const float a = bumps(x * .55f + 140, y * .55f - 90), b = bumps(x * 2.2f - 35, y * 2.2f + 610), n = a * .75f + b * .55f, m = bumps(y * .8f + 77, x * .8f + 303) * .8f - b * .35f; const auto part = [&](float v, float most) { return vary * std::clamp(v, 0.f, most); }; for (int i = 0; i < 4; ++i) s[i] = 0;
+    if (soil == Jungle_) { s[Grass_] = part(.34f + .9f * n, .85f); s[Moss_] = part(.45f * m - .02f, .2f); } else if (soil == Grass_) { s[Jungle_] = part(.26f + .8f * n, .75f); s[Moss_] = part(.45f * m, .24f); } else if (soil == Moss_) { s[Grass_] = part(.28f + .8f * n, .7f); s[Sand_] = part(.1f + .7f * m, .45f); } else s[Moss_] = part(.5f * n - .08f, .22f);
+    float rest = 0; for (int i = 0; i < 4; ++i) rest += s[i]; if (rest > .92f) { for (int i = 0; i < 4; ++i) s[i] *= .92f / rest; rest = .92f; } s[soil] = 1 - rest;
+}
+const float (*wanted_mix(int soil, int fi, int fj))[3] // the same for a whole field, kept: a big brush goes over the same places many times a second
+{
+    using Mix = std::array<float[3], 64 * 64>; static std::unordered_map<int64_t, std::unique_ptr<Mix>> kept; static int of = -1; static float vary = -1; if (of != soil || vary != Paint.vary || kept.size() > 1500) { kept.clear(); of = soil; vary = Paint.vary; }
+    std::unique_ptr<Mix>& f = kept[key(fi, fj)]; if (!f) { f = std::make_unique<Mix>(); for (int j = 0; j < 64; ++j) for (int i = 0; i < 64; ++i) { float s[4]; mix_of(soil, static_cast<float>(fi * 64 + i), static_cast<float>(fj * 64 + j), vary, s); for (int c = 0; c < 3; ++c) (*f)[static_cast<size_t>(j * 64 + i)][c] = std::round(s[c] * 255); } } return f->data();
+}
 std::optional<PaintStroke> g_stroke_paint;
 PaintField& touch_paint(int fi, int fj)
 {
     const int64_t k = key(fi, fj); const auto [f, fresh] = g_paint.try_emplace(k); if (fresh) f->second.fill(0); if (!g_stroke_paint) g_stroke_paint.emplace(); if (!g_stroke_paint->count(k)) g_stroke_paint->emplace(k, f->second); return f->second;
 }
-uint32_t painted(uint32_t was, int soil, float k) // one point after the brush went over it with force k
+uint32_t painted(uint32_t was, int soil, float k, const float* mix = nullptr) // one point after the brush went over it with force k
 {
     const float a = static_cast<float>(was >> 24) / 255; if (soil == Before_) { const float b = a * (1 - k); return (was & 0xFFFFFF) | static_cast<uint32_t>(std::lround(std::max(0.f, b * 255 - (k > .02f ? .5f : 0)))) << 24; }
     const float b = a + (1 - a) * k; if (b <= 0) return was; uint32_t o = std::min(255u, static_cast<uint32_t>(std::ceil(b * 255 - .01f))) << 24;
-    for (int c = 0; c < 3; ++c) { const float had = static_cast<float>((was >> 8 * c) & 255), v = (had * a * (1 - k) + kSoilWeight[soil][c] * (1 - (a * (1 - k)) / b) * b) / b; const float to = kSoilWeight[soil][c], q = to > had ? std::ceil(v - .01f) : std::floor(v + .01f); o |= static_cast<uint32_t>(std::clamp(q, 0.f, 255.f)) << 8 * c; }
+    for (int c = 0; c < 3; ++c) { const float had = static_cast<float>((was >> 8 * c) & 255), to = mix ? mix[c] : kSoilWeight[soil][c], v = (had * a * (1 - k) + to * (1 - (a * (1 - k)) / b) * b) / b, q = to > had ? std::ceil(v - .01f) : std::floor(v + .01f); o |= static_cast<uint32_t>(std::clamp(q, 0.f, 255.f)) << 8 * c; }
     return o;
 }
 void dab_paint(float x, float y, float dt)
 {
     const float r = g_set.size, soft = std::max(.02f, g_set.soft); const int x0 = static_cast<int>(std::floor(x - r)), y0 = static_cast<int>(std::floor(y - r)), x1 = static_cast<int>(std::ceil(x + r)), y1 = static_cast<int>(std::ceil(y + r));
     for (int fj = down(y0); fj <= down(y1); ++fj) for (int fi = down(x0); fi <= down(x1); ++fi) {
-        PaintField* field = nullptr; const auto had = g_paint.find(key(fi, fj)); if (Paint.soil == Before_ && had == g_paint.end()) continue;
+        PaintField* field = nullptr; const auto had = g_paint.find(key(fi, fj)); if (Paint.soil == Before_ && had == g_paint.end()) continue; const float (*mix)[3] = nullptr; const bool mixes = Paint.soil != Before_ && Paint.vary > .01f;
         for (int q = std::max(y0, fj * 64); q <= std::min(y1, fj * 64 + 63); ++q) for (int p = std::max(x0, fi * 64); p <= std::min(x1, fi * 64 + 63); ++p) {
             const float d = std::hypot(static_cast<float>(p) - x, static_cast<float>(q) - y) / r; if (d >= 1) continue; float k = ease((1 - d) / soft) * allow_at(p, q);
             if (g_set.steep && k > 0) { const float gx = (height(static_cast<float>(p) + 2, static_cast<float>(q)) - height(static_cast<float>(p) - 2, static_cast<float>(q))) / 4, gy = (height(static_cast<float>(p), static_cast<float>(q) + 2) - height(static_cast<float>(p), static_cast<float>(q) - 2)) / 4, s = ease((std::hypot(gx, gy) - .30f) / .20f); k *= g_set.steep == 1 ? s : 1 - s; }
-            k = std::min(1.f, k * g_set.strength * dt * .5f); if (k <= .002f) continue; if (!field) field = &touch_paint(fi, fj); uint32_t& v = (*field)[static_cast<size_t>((q & 63) * 64 + (p & 63))]; v = painted(v, Paint.soil, k);
+            k = std::min(1.f, k * g_set.strength * dt * .5f); if (k <= .002f) continue; if (!field) field = &touch_paint(fi, fj); const size_t at_ = static_cast<size_t>((q & 63) * 64 + (p & 63)); if (mixes && !mix) mix = wanted_mix(Paint.soil, fi, fj); uint32_t& v = (*field)[at_]; v = painted(v, Paint.soil, k, mix ? mix[at_] : nullptr);
         }
     }
     g_worked[0] = x; g_worked[1] = y; g_worked[2] = 1; tiles_round(x, y, r + 2, wait_for);

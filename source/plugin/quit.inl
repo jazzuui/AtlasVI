@@ -1,21 +1,21 @@
 // quit.inl: Close the game asks first: changes since the last Save? "Save and quit", "Quit without saving", "Cancel"; none? "Quit", "Cancel".
 // The editor also saves by itself every minute, so that a crash takes little. That is no Save of the user's: the plan as they saved it last is kept in <edits>\kept and comes back with "Quit without saving"; what is left out then lies in <edits>\left out until the next time.
-constexpr const wchar_t* kPlanFiles[] = {L"plan.json", L"terrain.bin", L"paint.bin", L"steps.bin"};
+constexpr const wchar_t* kPlanFiles[] = {L"plan.json", L"terrain.bin", L"paint.bin", L"steps.bin", L"own.bin"};
 uint32_t g_touched_kept = 0;
 bool loose() { return g_touched != g_touched_kept; }
 bool copy_plan(const std::wstring& from, const std::wstring& to) // a file that is not there is not there afterwards either
 {
     CreateDirectoryW(to.c_str(), nullptr); bool ok = true; for (const wchar_t* n : kPlanFiles) { const std::wstring a = from + L"\\" + n, b = to + L"\\" + n; if (GetFileAttributesW(a.c_str()) == INVALID_FILE_ATTRIBUTES) { DeleteFileW(b.c_str()); continue; } const std::wstring half = b + L".new"; ok = CopyFileW(a.c_str(), half.c_str(), FALSE) && MoveFileExW(half.c_str(), b.c_str(), MOVEFILE_REPLACE_EXISTING) && ok; } return ok;
 }
-void keep_here() // the plan stands as the user wants it: after Save, Build, leaving the editor, and when a map comes
+void keep_here() // the plan stands as the user wants it: after Save, Build, leaving the editor, and when a map comes. Copied behind the picture, after what is still being written
 {
-    if (GetFileAttributesW(g_isle.edits.c_str()) != INVALID_FILE_ATTRIBUTES && !copy_plan(g_isle.edits, g_isle.edits + L"\\kept")) log("[Sculptor] the plan of the last Save could not be kept"); g_touched_kept = g_touched;
+    g_touched_kept = g_touched; behind([dir = g_isle.edits] { if (GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES && !copy_plan(dir, dir + L"\\kept")) log("[Sculptor] the plan of the last Save could not be kept"); return true; });
 }
 bool put_back() // everything since the last Save goes
 {
-    if (!loose()) { g_unsaved = false; return true; } if (GetFileAttributesW(g_isle.edits.c_str()) == INVALID_FILE_ATTRIBUTES) { g_unsaved = false; g_touched_kept = g_touched; return true; } // never saved, not even by itself
+    save_wait(); if (!loose()) { g_unsaved = false; return true; } if (GetFileAttributesW(g_isle.edits.c_str()) == INVALID_FILE_ATTRIBUTES) { g_unsaved = false; g_touched_kept = g_touched; return true; } // never saved, not even by itself
     if (GetFileAttributesW((g_isle.edits + L"\\kept").c_str()) == INVALID_FILE_ATTRIBUTES) CreateDirectoryW((g_isle.edits + L"\\kept").c_str(), nullptr); if (g_unsaved) save(); /* so that the newest is in "left out" */ if (!copy_plan(g_isle.edits, g_isle.edits + L"\\left out") || !copy_plan(g_isle.edits + L"\\kept", g_isle.edits)) return false;
-    g_unsaved = false; g_touched_kept = g_touched; log("[Sculptor] back to the plan of the last Save; what was left out lies in the folder \"left out\""); return true;
+    g_unsaved = false; g_disk.any = false; /* older work lies there now */ g_touched_kept = g_touched; log("[Sculptor] back to the plan of the last Save; what was left out lies in the folder \"left out\""); return true;
 }
 void quit_ask() { U.esc = false; drop_road(); done_moving(); end_stroke(); U.quit = 1; }
 void quit_now() { if (close_game()) U.quit = 3; else { U.quit = 0; say("Could not save, so the game stays open", kRed, 6); } }

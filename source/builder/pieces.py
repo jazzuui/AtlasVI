@@ -21,6 +21,7 @@ def fast():
     d.count_points.argtypes, d.count_points.restype = [I, C, I, V], None
     d.solids.argtypes = [V, V, I, I, D, D, C, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     d.map_square.argtypes = [V] * 4
+    d.set_mouths.argtypes, d.set_mouths.restype = [V, I], None
     d.loose_mesh.argtypes = [I, V, V, V, V, V, I, V, V, V, V, ctypes.c_int64, V, ctypes.c_int64, V, V, V]
     return d
 

@@ -4,11 +4,14 @@ enum Opt { Noclip, Jump, Float, Stamina, Breath, Drown, Indoors, Areas, Safe, He
 struct Option { const char *key, *name; };
 constexpr Option kOption[Opts] = {{"noclip", "Fly through everything"}, {"super_jump", "Super jump"}, {"no_gravity", "No gravity (Space: up)"}, {"endless_stamina", "Endless stamina"}, {"endless_breath", "Endless breath"}, {"never_drown", "Never drown"}, {"sprint_indoors", "Sprint indoors"}, {"no_closed_areas", "No closed areas"},
     {"cannot_be_hurt", "Invincible"}, {"endless_health", "Endless health"}, {"bulletproof", "Bulletproof"}, {"fireproof", "Fireproof"}, {"blastproof", "Blastproof"}, {"punchproof", "Punchproof"}, {"no_critical_hits", "No critical hits"}, {"no_falling_over", "No falling over"}, {"invisible", "Invisible"}, {"no_police", "No police"}, {"endless_focus", "Endless focus"}, {"nobody_notices", "Nobody notices you"}};
-struct Settings { bool o[Opts]{}, stop = false, line = true, phone = false, whole = true; // whole: a house brings its doors, lamps and rooms along. line: what is written on the screen while the editor is closed
-    float speed = 25, run = 1, fly = 1, look = 1, size = 1; };
+constexpr int kIdleTimes[] = {0, 30, 60, 120, 300, 600}; constexpr int IdleTimes = 6; // seconds; 0: as the game has it
+constexpr const char* kIdleName[IdleTimes] = {"The game's own time", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"};
+struct Settings { float hour = -1; /* the time of day the user set last; -1: never, the save's own */ bool o[Opts]{}, stop = false, line = true, phone = false, whole = true, eyes = true /* invisible = first person */, idle = true; int idle_after = 3; // the idle view, and after how long (kIdleTimes)
+    // whole: a house brings its doors, lamps and rooms along. line: what is written on the screen while the editor is closed
+    float speed = 25, run = 1, fly = 1, look = 1, size = 1, clear = 0; };
 // Favorites: every toggle and button of the pages Player and Settings can become one, with a click on its left edge; they stand together at the top of Player, in the order they were added
 struct Fav { int id; const char *key, *name; }; bool of_player(int part) { return (part >= 1 && part <= 4) || part == 8; }
-constexpr Fav kFav[] = {{IdStop, "stop_clock", "Stop the clock"}, {IdLine, "line_while_closed", "Line on the screen while closed"}, {IdPhone, "phone_popups", "Phone popups while building"}, {IdWhole, "whole_houses", "Doors and lamps on houses"}, {IdBorder, "map_border", "Own map border"}, {IdFog, "map_fog", "Fog on the map"}, {IdScooter, "scooter_boy", "Scooter boy brings the car"}, {IdKm, "kilometers", "Kilometers"}, {IdMiles, "miles", "Miles"}, {IdDress, "lagoon", "Lagoon colors"}, {IdDress + 1, "sunset", "Sunset colors"}, {IdDress + 2, "neon_night", "Neon night colors"},
+constexpr Fav kFav[] = {{IdStop, "stop_clock", "Stop the clock"}, {IdLine, "line_while_closed", "Line on the screen while closed"}, {IdPhone, "phone_popups", "Phone popups while building"}, {IdWhole, "whole_houses", "Doors and lamps on houses"}, {IdIdle, "idle_view", "Idle view"}, {IdEyes, "first_person_while_invisible", "First person while invisible"}, {IdBorder, "map_border", "Own map border"}, {IdFog, "map_fog", "Fog on the map"}, {IdScooter, "scooter_boy", "Scooter boy brings the car"}, {IdKm, "kilometers", "Kilometers"}, {IdMiles, "miles", "Miles"}, {IdDress, "lagoon", "Lagoon colors"}, {IdDress + 1, "sunset", "Sunset colors"}, {IdDress + 2, "neon_night", "Neon night colors"},
     {IdHeal, "heal", "Heal, armor"}, {IdClean, "clean", "Clean up"}, {IdCash, "add_1000", "+ $1,000"}, {IdCash + 1, "add_10000", "+ $10,000"}, {IdCash + 2, "add_100000", "+ $100,000"}, {IdCash + 3, "add_1000000", "+ $1,000,000"}, {IdCash + 4, "take_1000", "- $1,000"}, {IdCash + 5, "take_10000", "- $10,000"}, {IdCash + 6, "take_100000", "- $100,000"}, {IdCash + 7, "take_1000000", "- $1,000,000"},
     {IdCarsHide, "hide_cars", "Hide all cars"}, {IdCarsShow, "show_cars", "Show all cars"}, {IdLoveSet, "set_love", "Set the new value"}, {IdSwap, "change_character", "Change character"}, {IdKeysBack, "keys_back", "Put all keys back"}};
 const char* fav_key(int id) { if (id >= IdOpt && id < IdOpt + static_cast<int>(Opts)) return kOption[id - IdOpt].key; for (const Fav& f : kFav) if (f.id == id) return f.key; return nullptr; } // nothing: this one can't be a favorite
@@ -20,7 +23,7 @@ void star_turn(int id) { if (!fav_key(id)) return; if (starred(id)) g_fav.erase(
 int g_told_opt = Noclip; // which of them the box on the screen names while the editor is closed
 std::string opt_name(int o) { return o == Noclip ? "Noclip" : kOption[o].name; }
 void turn_opt(int o); // by its key
-bool fav_row(int id) { return (id >= IdOpt && id < IdOpt + static_cast<int>(Opts)) || id == IdStop || id == IdLine || id == IdPhone || id == IdWhole || id == IdBorder || id == IdFog || id == IdScooter || id == IdKm || id == IdMiles || (id >= IdDress && id < IdDress + Dresses); } // a line with a toggle; the others are buttons, two beside each other
+bool fav_row(int id) { return (id >= IdOpt && id < IdOpt + static_cast<int>(Opts)) || id == IdStop || id == IdLine || id == IdPhone || id == IdWhole || id == IdIdle || id == IdEyes || id == IdBorder || id == IdFog || id == IdScooter || id == IdKm || id == IdMiles || (id >= IdDress && id < IdDress + Dresses); } // a line with a toggle; the others are buttons, two beside each other
 void fav_move(int id, int to) // it takes that one's place, and the ones between move on
 {
     const auto a = std::find(g_fav.begin(), g_fav.end(), id), b = std::find(g_fav.begin(), g_fav.end(), to); if (a == b || a == g_fav.end() || b == g_fav.end()) return; if (a < b) std::rotate(a, a + 1, b + 1); else std::rotate(b, a, a + 1); settings_changed();
@@ -31,9 +34,9 @@ void write_settings()
 {
     g_settings_new = false; if (g_settings_at.empty() || playing()) return; std::string o = "; Settings of AtlasVI Editor, written by the editor. A change made here counts when AtlasVI starts the next time.\r\n"; // the lines above a setting are its help on the Manage Mods page
     const auto put = [&](const char* note, const char* key, float v, int digits) { char t[64]; std::snprintf(t, sizeof t, "=%.*f\r\n", digits, static_cast<double>(v)); if (*note) o += std::string("; ") + note + "\r\n"; o += key; o += t; };
-    o += "\r\n[Editor]\r\n"; put("Distances and speeds in miles instead of kilometers.", "miles", g_set.miles, 0); o += "; The colors of the menus, in the launcher too: Lagoon, Sunset or Neon night\r\ncolors=" + std::string(kDress[g_dress].name) + "\r\n"; put("How fast the camera flies: 0.25 to 4.00", "fly_speed", S.fly, 2); put("How fast the camera turns with the mouse: 0.30 to 2.00", "look_speed", S.look, 2); put("The size of the editor's menus: 0.80 to 1.60", "menu_size", S.size, 2);
-    put("The clock stands still, so the light stays as it is while you build.", "stop_clock", S.stop, 0); put("The line on the screen that names the editor's keys while it is closed.", "line_while_closed", S.line, 0); put("The phone's popups while you build: messages, fitness reminders and the like.", "phone_popups", S.phone, 0); put("A house from the Library brings its doors, lamps, porches and rooms along.", "whole_houses", S.whole, 0); put("Not a setting: the part of the settings page that was open last.", "open_part", static_cast<float>(E.tab), 0);
-    o += "; Not a setting: what stands under Favorites.\r\nfavorites="; for (size_t i = 0; i < g_fav.size(); ++i) o += std::string(i ? "," : "") + fav_key(g_fav[i]); o += "\r\n";
+    o += "\r\n[Editor]\r\n"; put("Distances and speeds in miles instead of kilometers.", "miles", g_set.miles, 0); o += "; The colors of the menus, in the launcher too: Lagoon, Sunset or Neon night\r\ncolors=" + std::string(kDress[g_dress].name) + "\r\n"; put("How fast the camera flies: 0.25 to 4.00", "fly_speed", S.fly, 2); put("How fast the camera turns with the mouse: 0.30 to 2.00", "look_speed", S.look, 2); put("The size of the editor's menus: 0.80 to 1.60", "menu_size", S.size, 2); put("How see-through the menus are: 0.00 to 1.00", "menu_see_through", S.clear, 2); put("How much of the other grounds the Paint page mixes in, in patches: 0.00 to 1.00", "paint_variation", Paint.vary, 2);
+    put("The clock stands still, so the light stays as it is while you build.", "stop_clock", S.stop, 0); put("Not a setting: the time of day you set last, brought back at the next start. -1: the save's own.", "time_of_day", S.hour, 3); put("The line on the screen that names the editor's keys while it is closed.", "line_while_closed", S.line, 0); put("The phone's popups while you build: messages, fitness reminders and the like.", "phone_popups", S.phone, 0); put("A house from the Library brings its doors, lamps, porches and rooms along.", "whole_houses", S.whole, 0); put("The idle view: the camera that wanders around when you stand still.", "idle_view", S.idle, 0); put("Invisible also switches to first person.", "first_person_while_invisible", S.eyes, 0); put("After how many seconds the idle view starts: 30, 60, 120, 300 or 600. 0: the game's own time.", "idle_view_after", static_cast<float>(kIdleTimes[S.idle_after]), 0); put("Not a setting: the part of the settings page that was open last.", "open_part", static_cast<float>(E.tab), 0);
+    o += "; Not a setting: where the menus, the tools and the hints stand, and whether one is hidden.\r\nmenu_places=" + places_text() + "\r\n"; o += "; Not a setting: the order of the tabs in the top bar.\r\ntabs=" + tabs_text() + "\r\n"; o += "; Not a setting: what stands under Favorites.\r\nfavorites="; for (size_t i = 0; i < g_fav.size(); ++i) o += std::string(i ? "," : "") + fav_key(g_fav[i]); o += "\r\n";
     o += "\r\n[Character]\r\n"; put("How fast you fly with noclip, in meters a second: 5 to 150", "noclip_speed", S.speed, 0); put("How fast you run: 1.00 to 3.00", "run_speed", S.run, 2); for (int i = 0; i < Opts; ++i) put(i == Noclip ? "Fly through everything." : i == Float ? "Space takes you up." : i == Safe ? "Invincible: nothing can hurt you." : "", kOption[i].key, S.o[i], 0);
     o += "\r\n[Keys]\r\n"; for (int i = 0; i < Binds; ++i) put(kBind[i].name, kBind[i].key, static_cast<float>(K.k[i]), 0); // 0: no key. With Ctrl 256 more, with Shift 512, with Alt 1024
     o += tool_lines();
@@ -41,21 +44,23 @@ void write_settings()
 }
 void read_settings()
 {
-    std::string t; if (g_settings_at.empty()) return; if (!read_all(g_settings_at, t)) { settings_changed(); return; } t = "\n" + t; if (t.find("\nline_while_closed=") == std::string::npos || t.find("\nfavorites=") == std::string::npos || t.find("\nwhole_houses=") == std::string::npos || t.find("\ncolors=") == std::string::npos) settings_changed(); /* a new, an old or a half file: written whole soon, so that Manage Mods sees every setting */
+    std::string t; if (g_settings_at.empty()) return; if (!read_all(g_settings_at, t)) { S.o[Noclip] = true; settings_changed(); return; } t = "\n" + t; if (t.find("\nline_while_closed=") == std::string::npos || t.find("\nfavorites=") == std::string::npos || t.find("\nwhole_houses=") == std::string::npos || t.find("\ncolors=") == std::string::npos) settings_changed(); /* a new, an old or a half file: written whole soon, so that Manage Mods sees every setting */
     const auto num = [&](const char* k, float was, float lo, float hi) { const size_t p = t.find("\n" + std::string(k) + "="); if (p == std::string::npos) return was; const float v = std::strtof(t.c_str() + p + std::strlen(k) + 2, nullptr); return std::isfinite(v) ? std::clamp(v, lo, hi) : was; };
     const auto yes = [&](const char* k, bool was) { return num(k, was ? 1.f : 0.f, 0, 1) > .5f; };
     if (const size_t p = t.find("\ncolors="); p != std::string::npos) { std::string w = t.substr(p + 8, 20); w.resize(std::min(w.find_first_of("\r\n"), w.size())); for (int i = 0; i < Dresses; ++i) if (_stricmp(w.c_str(), kDress[i].name) == 0) wear(i); }
-    g_set.miles = yes("miles", g_set.miles); S.fly = num("fly_speed", 1, .25f, 4); S.look = num("look_speed", 1, .3f, 2); S.stop = yes("stop_clock", false); S.line = yes("line_while_closed", yes("closed_line", true)); /* its name before */ S.phone = yes("phone_popups", false); S.whole = yes("whole_houses", true); E.tab = static_cast<int>(num("open_part", 0, -1, 8)); S.size = num("menu_size", 1, .8f, 1.6f); S.speed = num("noclip_speed", 25, 5, 150); S.run = num("run_speed", 1, 1, 3); for (int i = 0; i < Opts; ++i) S.o[i] = yes(kOption[i].key, false);
+    g_set.miles = yes("miles", g_set.miles); S.fly = num("fly_speed", 1, .25f, 4); S.look = num("look_speed", 1, .3f, 2); Paint.vary = num("paint_variation", .6f, 0, 1); S.stop = yes("stop_clock", false); S.hour = num("time_of_day", -1, -1, 23.99f); if (S.hour < 0) S.hour = -1; S.line = yes("line_while_closed", yes("closed_line", true)); /* its name before */ S.phone = yes("phone_popups", false); S.whole = yes("whole_houses", true); S.idle = yes("idle_view", true); S.eyes = yes("first_person_while_invisible", true); { const float w = num("idle_view_after", 120, 0, 3600); S.idle_after = 0; for (int i = 1; i < IdleTimes; ++i) if (w > 0 && std::fabs(static_cast<float>(kIdleTimes[i]) - w) <= std::fabs(static_cast<float>(kIdleTimes[std::max(1, S.idle_after)]) - w)) S.idle_after = i; } E.tab = static_cast<int>(num("open_part", 0, -1, 8)); S.size = num("menu_size", 1, .8f, 1.6f); S.clear = num("menu_see_through", 0, 0, 1); S.speed = num("noclip_speed", 25, 5, 150); S.run = num("run_speed", 1, 1, 3); for (int i = 0; i < Opts; ++i) S.o[i] = yes(kOption[i].key, i == Noclip); /* who builds flies, until they switch it off */ if (t.find("\nfirst_person_while_invisible=") == std::string::npos) { S.o[Noclip] = true; settings_changed(); } /* a file from before 1.14.0: there noclip was off by itself */
+    { const size_t p = t.find("\nmenu_places="); places_read(p == std::string::npos ? nullptr : t.c_str() + p + 13); }
+    if (const size_t p = t.find("\ntabs="); p != std::string::npos) { const size_t e = t.find_first_of("\r\n", p + 6); tabs_read(t.substr(p + 6, e == std::string::npos ? e : e - p - 6)); } else tabs_read("");
     if (const size_t p = t.find("\nfavorites="); p != std::string::npos) { g_fav.clear(); std::string w; for (size_t i = p + 11;; ++i) { const char c = i < t.size() ? t[i] : '\n'; if (c != ',' && c != '\r' && c != '\n') { if (c != ' ') w += c; continue; } if (w == "closed_line") w = "line_while_closed"; for (int id = 1; id < IdRow && !w.empty(); id = id == IdCarsShow ? IdRow : id + 1) if (const char* k = fav_key(id); k && w == k && !starred(id)) g_fav.push_back(id); w.clear(); if (c != ',') break; } }
     Keys q; bool set[Binds]{}; const auto taken = [&](int k) { for (int j = 0; j < Binds; ++j) if (k && set[j] && q.k[j] == k) return true; return false; }; // a key that can't be used, or that another one has: only that one goes back to its usual key, or to a free one
-    for (int i = 0; i < Binds; ++i) if (const int k = static_cast<int>(num(kBind[i].key, -1, -1, static_cast<float>(kKeyMost))); k == 0 ? i != BOpen : key_may(k) && !taken(k)) { q.k[i] = k; set[i] = true; } // 0: it has no key, and that is how the user wants it
+    for (int i = 0; i < Binds; ++i) if (const int k = static_cast<int>(num(kBind[i].key, -1, -1, static_cast<float>(kKeyMost))); k == 0 ? i != BOpen : key_may(k)) { q.k[i] = k; set[i] = true; } // 0: it has no key, and that is how the user wants it
     for (int i = 0; i < Binds; ++i) if (!set[i]) { int k = kBind[i].is; for (const char* w = "HGJKLUZXCVTYNMPI"; *w && taken(k); ++w) k = *w; q.k[i] = k; set[i] = true; } K = q; keys_ready();
     tools_read([&](const char* key_) { std::vector<float> o; if (const size_t p = t.find("\n" + std::string(key_) + "="); p != std::string::npos) for (const char* c = t.c_str() + p + std::strlen(key_) + 2; ; ++c) { char* e = nullptr; const float v = std::strtof(c, &e); if (e == c || !std::isfinite(v)) break; o.push_back(v); c = e; if (*c != ',') break; } return o; });
 }
 
 constexpr uint64_t kThread = 0x9410969FAAADA3CB, kControl = 0xACD84A9C13C36472, kHours = 0x3D4E6E6637D30DF7, kMinutes = 0x47DC2440B1E9DDCE, kSetClock = 0x04D21127C5AD3A60, kStopClock = 0x6D40C881B2E5A6F3, kMostStars = 0x11DC91E6D75B42D3, kNoStars = 0x6D738559B1B46693, kRun = 0x80F03F9F84F9BF26, kRunBack = 0x4670BDA1B8A2937B, kDead = 0x18AFB44582A4E077, kHeading = 0xBA3B9AE430D463F9;
 // along: goes with the camera; landing: on the way to where they shall stand
-struct { bool along = false, landing = false, flying = false; float at[3]{}, home[3]{}, to[3]{}, goal[3]{}; double since = 0; uint64_t thread = 0; bool o[Opts]{}, stop = false, run = false, space = false; float rise = 0; double jumped = 0; } P;
+struct { bool along = false, landing = false, flying = false; float at[3]{}, home[3]{}, to[3]{}, goal[3]{}; double since = 0; uint64_t thread = 0; bool o[Opts]{}, stop = false, run = false, space = false; float rise = 0; double jumped = 0; bool air = false, faces = false; float turn = 0, tilt = 0, eye[5]{}, floor = 0; } P; // air: they stay up there, for noclip; faces: they shall look the way the camera did; eye, floor: the camera and the ground below them when the editor opened
 Call me() { Call c; c.u(E.ped[0]).u(E.ped[1]); return c; }
 bool yes(uint64_t hash, Call c) { return c.go(hash) && (c.c.returns[0] & 0xFF); }
 uint64_t thread_now() { Call c; c.go(kThread); return c.c.returns[0] & 0xFFFFFFFF; } // the game notes which of its scripts froze a character: only the same one can let go
@@ -88,20 +93,29 @@ bool good_place(float x, float y, float* o)
 }
 bool land_rose(const float* a) { return height(a[0], a[1]) > 1 && height(a[0], a[1]) - change(a[0], a[1]) < 0; } // open water before, dry land now
 bool building(); std::string g_tell; // said on the screen once the editor is closed
+constexpr float kEyes = .6f; constexpr uint64_t kViewTo = 0x19A22EB794602C16; // how far the eyes are above the place the game names; the view behind the character: turn and tilt, counted from the way they face
+void look_there() { me().f(P.turn).go(kHeading); Call().f(0).f(P.tilt).go(kViewTo); }
+bool firm_roads(); // strips.inl: have the road pieces their solid twins?
+float floor_of(const float* a) { float r = 0; return under_me(a[0], a[1], a[2], &r) ? r : height(a[0], a[1]); }
+void watch_me() { const float e[5] = {E.x, E.y, E.z, E.turn, E.tilt}; std::memcpy(P.eye, e, sizeof e); P.floor = floor_of(P.home); } // open_editor calls it
 void leave_me()
 {
-    if (P.along) {
-        float f[3]; forward(f); float x = E.x, y = E.y, c[3]; const float reach = std::clamp((E.z - height(E.x, E.y)) / std::max(.2f, -f[2]), 5.f, 150.f); x += f[0] * reach; y += f[1] * reach; if (g_worked[2] > 0 && std::hypot(g_worked[0] - x, g_worked[1] - y) < 250) { x = g_worked[0]; y = g_worked[1]; } // beside what was changed last, if that is what is being looked at
-        if (land_rose(P.home) && std::hypot(P.home[0] - x, P.home[1] - y) < 1000) { x = P.home[0]; y = P.home[1]; if (std::fabs(fresh_change(x, y)) > .05f) { g_tell = g_isle.builder.empty() ? "" : building() ? "Your land is being built, you stand on it in a moment" : "Press Save in AtlasVI, then you stand on your new land"; E.say_until = now() + 7000; } } /* they swam where land is now: up on top of it, on that very spot */
-        if (!good_place(x, y, c)) std::memcpy(c, P.home, 12); else c[2] += 1.05f; std::memcpy(P.to, c, 12);
-    } else std::memcpy(P.to, P.home, 12);
+    if (P.along && std::hypot(E.x - P.eye[0], E.y - P.eye[1], E.z - P.eye[2]) < .05f && std::fabs(floor_of(P.home) - P.floor) < .05f) { // nobody flew away and the ground is as it was: they stay on the spot, instead of going to where the camera behind them is
+        P.air = S.o[Noclip]; P.faces = std::fabs(E.turn - P.eye[3]) > .01f || std::fabs(E.tilt - P.eye[4]) > .01f; if (P.faces) { P.turn = E.turn; P.tilt = std::clamp(E.tilt, -1.f, .8f); look_there(); } std::memcpy(P.to, P.home, 12);
+    } else if (P.along) {
+        float x = E.x, y = E.y, c[3]; P.air = S.o[Noclip]; P.faces = true; P.turn = E.turn; P.tilt = std::clamp(E.tilt, -1.f, .8f); look_there(); // where the camera was, looking the same way: with noclip up in the air, else on the ground below
+        float r = 0; const bool road = under_me(x, y, E.z, &r); // in a tunnel or over a bridge: there, not on the hill above it and not in the water below
+        if (P.air) { c[0] = x; c[1] = y; c[2] = std::max(E.z - kEyes, (road ? r : std::max(height(x, y), 0.f)) + 1.05f); std::memcpy(P.to, c, 12); } else if (road && firm_roads()) { c[0] = x; c[1] = y; c[2] = r + 1.05f; std::memcpy(P.to, c, 12); } else {
+        if (P.home[2] < 1.2f && land_rose(P.home) && std::hypot(P.home[0] - x, P.home[1] - y) < 1000) { x = P.home[0]; y = P.home[1]; if (std::fabs(fresh_change(x, y)) > .05f) { g_tell = g_isle.builder.empty() ? "" : building() ? "Your land is being built, you stand on it in a moment" : "Press Save in AtlasVI, then you stand on your new land"; E.say_until = now() + 7000; } } /* they swam where land is now: up on top of it, on that very spot */
+        if (!good_place(x, y, c)) std::memcpy(c, P.home, 12); else c[2] += 1.05f; std::memcpy(P.to, c, 12); }
+    } else { std::memcpy(P.to, P.home, 12); P.air = P.faces = false; }
     P.along = false; P.landing = true; P.since = now(); Call().v(P.to[0], P.to[1], P.to[2]).v(0, 0, 0).go(kFocus); log("[Sculptor] the character goes to %.1f %.1f %.1f", P.to[0], P.to[1], P.to[2]);
 }
 void land_me(float dt, bool at_once = false) // lets go of the character as soon as there is solid ground under them
 {
     if (!P.landing) return; if (at_once) place_me(P.to); const bool arrived = glide(P.to, dt); Call().v(P.to[0], P.to[1], P.to[2]).go(kAskSolid);
-    const bool there = arrived && yes(kSolidThere, me()), mine = thread_now() == P.thread; const double s = (now() - P.since) / 1000; if (!at_once && !(there && mine && s > 1) && s < 10) return;
-    P.landing = false; see_me(true); Call().go(kNoFocus); me().u(0).go(kFreeze); log("[Sculptor] the character stands again after %.1f s, solid ground %s, the same script %s", s, there ? "is there" : "NOT SEEN", mine ? "yes" : "NO");
+    const bool there = arrived && (P.air || yes(kSolidThere, me())), mine = thread_now() == P.thread; const double s = (now() - P.since) / 1000; if (!at_once && !(there && mine && s > (P.air ? .2 : 1)) && s < 10) return;
+    if (P.faces) look_there(); P.air = P.faces = false; P.landing = false; see_me(true); Call().go(kNoFocus); me().u(0).go(kFreeze); log("[Sculptor] the character stands again after %.1f s, solid ground %s, the same script %s", s, there ? "is there" : "NOT SEEN", mine ? "yes" : "NO");
 }
 void lift_me() // land was built while they swim there with the editor closed: up on top
 {
@@ -133,7 +147,7 @@ void arrive_tick()
 bool in_car() { Call c = me(); c.u(0).u(0).u(0); return yes(kInCar, c); }
 void noclip(float dt)
 {
-    const bool can = S.o[Noclip] && !yes(kDead, me()) && !in_car();
+    const bool can = S.o[Noclip] && g_arrived && !yes(kDead, me()) && !in_car(); // not while the map still loads: held in the air, the character never lands at the starting spot
     if (!can) { if (P.flying) { if (thread_now() != P.thread && now() - P.since < 10000) return; P.flying = false; me().u(1).u(1).u(1).go(kSolid); me().u(0).go(kFreeze); if (!S.o[Safe]) me().u(0).go(kSafe); log("[Sculptor] noclip ends"); } return; }
     if (!P.flying) { P.flying = true; P.thread = thread_now(); where_am_i(P.at); me().u(1).go(kFreeze); me().u(0).u(0).u(0).go(kSolid); me().u(1).go(kSafe); log("[Sculptor] noclip begins at %.1f %.1f %.1f", P.at[0], P.at[1], P.at[2]); } P.since = now();
     float real[3]; where_am_i(real); if (std::hypot(real[0] - P.at[0], real[1] - P.at[1]) > 3) std::memcpy(P.at, real, 12); // somebody else moved them: from there on
@@ -145,6 +159,7 @@ void noclip(float dt)
 constexpr uint64_t kIgnoreAll = 0x76DA47ADCB9CF589, kIgnorePolice = 0x3CDC5451252F7504, kProofs = 0x9076F4470511F663, kSetHealth = 0x742054EA53D89812, kHealth = 0x158C3F087DC97878, kMostHealth = 0x17CDB10CB8FF5BE9, kGravity = 0x5EF7C058F31248D7, kSetPace = 0x91692E90E3664484, kPace = 0x27306B56B7FA2D4E, kFlag = 0x40BE3B9CE6EC01B3, kRagdoll = 0xA95AB1D54ED7C88F, kKnocked = 0x16F545DA2066C11A,
     kStaminaBack = 0x76405DE098A97F2F, kStaminaUse = 0x7A276DB410A5C2DD, kStaminaGain = 0xC5754B5BCBA36066, kBlood = 0x5A5BA7E8701DD98A, kWet = 0x255BC181638DF889, kArmor = 0xD4074D363491668F, kFocusOn = 0xA062B76B21937A68, kFocusNow = 0xCB46515410D66217, kFocusAdd = 0x8C63A2329E25363C,
     kFillBreath = 0x16CA1E254AE061BD, kBlend = 0xBD882D146BFE0D2D, kBlendBack = 0x213B0A1D34B279B2, kSpheres = 0xC450180DA3DD9F1F, kRoom = 0xA89B909E4BE89767, kRoomIs = 0xA6086093FE83E4CE;
+constexpr uint64_t kViewMode = 0x45F06CF45EEF51DA, kViewOwn = 0x94C7B901D0D198CD; // 2: first person
 void full_health(bool always) { Call m = me(), h = me(); if (!m.go(kMostHealth) || !h.go(kHealth)) return; const int most = std::max(200, static_cast<int>(static_cast<int32_t>(m.c.returns[0]))), have = static_cast<int32_t>(h.c.returns[0]); if (have > 0 && (always || have < most)) me().u(static_cast<uint32_t>(most)).u(0).u(0).u(0).u(0).go(kSetHealth); }
 void heal() { if (!know_me()) return; full_health(true); for (uint64_t part = 0; part < 6; ++part) me().f(100).u(part).u(0).go(kArmor); }
 void clean() { if (!know_me()) return; me().go(kBlood); me().go(kWet); }
@@ -161,7 +176,7 @@ void option(int i, bool on) // said again twice a second while it is on, once wh
     case Critical: me().u(209).u(on).go(kFlag); break;
     case Falling: me().u(!on).go(kRagdoll); me().u(!on).go(kKnocked); break;
     case Ignored: me().u(on).go(kIgnoreAll); me().u(on).go(kIgnorePolice); break;
-    case Unseen: me().u(!on).go(kVisible); break;
+    case Unseen: { me().u(!on).go(kVisible); static bool eyes = false; if (on && S.eyes) { Call().u(2).go(kViewMode); eyes = true; } else if (!on || eyes) { Call().go(kViewOwn); eyes = false; } break; } // unseen = through their own eyes. The game lays this over the view one has chosen, and that one is back afterwards
     case Calm: Call().u(on ? 0 : 6).go(kMostStars); if (on) me().go(kNoStars); break;
     case Focus: if (on && yes(kFocusOn, me().u(0))) { Call c = me(); c.u(0); if (c.go(kFocusNow) && c.out(0) < 99.9f) me().u(0).f(100).u(1).u(0).go(kFocusAdd); } break;
     default: break;
@@ -190,9 +205,17 @@ void character(float dt) // while the editor is closed. Touches nothing that was
     const uint64_t proof = (S.o[Bullets] ? 1u : 0u) | (S.o[Fire] ? 2u : 0u) | (S.o[Blasts] ? 4u : 0u) | (S.o[Punches] ? 16u : 0u); if (proof || P.o[Bullets]) { me().u(proof).u(0).go(kProofs); P.o[Bullets] = proof != 0; }
     if (S.run > 1.01f) { Call().f(S.run).u(0).go(kRun); P.run = true; } else if (P.run) { Call().go(kRunBack); P.run = false; }
 }
+float hour_now(); void set_hour(float h); double g_hour_until = 0, g_hour_next = 0; // until when the start watches over the hour, and its next look
+void hour_back() // once the map is there: the time of day from last time. The save and the map's own start set the clock too, now and then a little later, so it is looked after for ten seconds. The clock runs on from there, or stands
+{
+    if (!g_arrived || S.hour < 0 || g_hour_until < 0) { if (g_arrived) g_hour_until = -1; return; } const double t = now(); if (g_hour_until == 0) { g_hour_until = t + 10000; g_hour_next = 0; } if (t > g_hour_until) { g_hour_until = -1; return; }
+    if (t < g_hour_next) return; g_hour_next = t + 1000; if (const float off = std::fabs(hour_now() - S.hour); std::min(off, 24 - off) > .25f) { set_hour(S.hour); log("[Sculptor] the time of day from last time: %.2f", S.hour); }
+}
 void clock_and_file() // always
 {
+    hour_back();
     if (S.stop != P.stop) { Call().u(S.stop).go(kStopClock); P.stop = S.stop; } if (g_settings_new && now() - g_settings_since > 800) write_settings();
 }
 float hour_now() { Call h, m; if (!h.go(kHours) || !m.go(kMinutes)) return 12; return std::clamp(static_cast<float>(static_cast<int32_t>(h.c.returns[0])) + static_cast<float>(static_cast<int32_t>(m.c.returns[0])) / 60, 0.f, 23.99f); }
-void set_hour(float h) { const int m = std::clamp(static_cast<int>(std::lround(h * 60)), 0, 1439); Call().u(static_cast<uint64_t>(m / 60)).u(static_cast<uint64_t>(m % 60)).u(0).u(0).go(kSetClock); } // the last one, 1, would also tell the game that so much time has gone by: the radio then skips ahead
+void set_hour(float h) { const int m = std::clamp(static_cast<int>(std::lround(h * 60)), 0, 1439); Call().u(static_cast<uint64_t>(m / 60)).u(static_cast<uint64_t>(m % 60)).u(0).u(0).go(kSetClock); }
+void keep_hour(float h) { S.hour = h; g_hour_until = -1; settings_changed(); set_hour(h); } // the user has picked it // in set_hour the last one, 1, would also tell the game that so much time has gone by: the radio then skips ahead

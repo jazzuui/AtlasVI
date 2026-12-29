@@ -14,6 +14,10 @@ Without a list it does nothing at all. Settings come from the surroundings the g
 |---|---|---|
 | `list` | `ATLASVI_LOADER_LIST` | the map's list, `heights.txt`; the folder it lies in is the map's folder |
 | `bare_map` | `ATLASVI_LOADER_BARE_MAP` | `1`: what the old land brings along by itself stays away (icons and the rows and lists of places at the left of the big map, the game's notes about things unlocked, painted areas, scenes, townsfolk, parked cars, zones, forbidden and warned areas, ropes and strings of lamps, its view blockers, the far little place of the story pack; its balls and other loose weapons are laid out far outside the map) |
+| `missions` | `ATLASVI_LOADER_MISSIONS` | `off` (or the line `S missions off` in the map's list): for a map that is the old land itself, without its missions. None starts (walking to the place where one begins does nothing), those places have no marks on the maps or in the world, and the big map has no story row. A save that wants a mission the moment it is read no longer waits behind the loading picture. Shops, activities, the scenes of the street and hideouts stay as they are. Not needed with `bare_map`, where nothing of the old land starts anyway. Best used with a save with the story finished (100 %). |
+| `clean` | `ATLASVI_LOADER_CLEAN` | `1` (or the line `S clean 1` in the map's list), together with `bare_map`: nothing of the old land comes into being. Its scripts never start and its places are hidden from the first moment on, where `bare_map` alone lets the game begin as always and keeps everything away once the player has arrived. Best used with a save with the story finished (100 %). |
+| `story_note` | `ATLASVI_LOADER_STORY_NOTE` | a file's path, used with `missions` or `clean`: the Loader writes `story=<per cent>` there as soon as the game says how far the save's story is (about 25 s after the start, again when it changes). It also logs the number and sends the event `atlasvi:story` (`{"percent":N}`). The Loader refuses nothing itself; whoever started the game may read the file. |
+| `old_sounds` | `ATLASVI_LOADER_OLD_SOUNDS` | With `bare_map` the old land's own sounds stay away: its about eleven thousand sound areas (far traffic, motors, voices, machines at their old places) are switched off with the game's own switch, and the far police sirens too. The sea, the weather and everything that is on the map itself (cars, weapons, things placed later) sound as always. `on` keeps the old land's sounds. |
 | `pools` | `ATLASVI_LOADER_POOLS` | a folder with ground pictures in the map's own colours; optional |
 | `places` | `ATLASVI_LOADER_PLACES` | a file to write every placement file with its two boxes into; for looking things up, optional |
 
@@ -62,7 +66,7 @@ VISE's events, with the words of its Luau scripts: `vise.events.emit(name, table
 
 ## The files
 
-`plugin/atlasvi_loader.cpp` is the way in and the part that works while the game starts. `plugin/bare_map.inl` is the part that works while it runs. Each `.hpp` beside them is one small thing of its own and says at its top what it is good for.
+`plugin/atlasvi_loader.cpp` is the way in and the part that works while the game starts. `plugin/bare_map.inl` is the part that works while it runs. `plugin/no_missions.hpp` and `plugin/no_missions.inl` are the old land without its missions, and `plugin/mission_names.hpp` is the list they go by: the numbers of the game's programs that are a mission or lead into one, no names. Each `.hpp` beside them is one small thing of its own and says at its top what it is good for.
 
 ## Building and testing
 

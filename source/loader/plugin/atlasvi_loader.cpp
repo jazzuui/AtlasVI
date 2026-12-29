@@ -19,6 +19,10 @@
 //    that one instead.
 // 8. With "bare_map" everything the old land brings along by itself stays away: icons, painted areas, scenes, townsfolk, parked cars, zones, forbidden and warned areas, the lists and rows of the big map, the notes about things unlocked, ropes and strings of lamps, balls (bare_map.inl). AtlasVI's Build button works there too
 //    (live_swap.hpp).
+// 9. With "missions = off" the old land stays as it is, without its missions: none starts, the places where they begin have no marks, the big map has no story row (no_missions.hpp,
+//    no_missions.inl).
+// 10. With "clean" a bare map lets nothing of the old land come into being in the first place: no script of it starts and its places are hidden from the first moment, where
+//    "bare_map" alone lets the game begin as always and keeps everything away from the arrival on.
 //
 // Where its settings come from: see setting() and README.md. Without a list it does nothing at all.
 #define WIN32_LEAN_AND_MEAN
@@ -30,6 +34,7 @@
 #include <windows.h>
 #include <intrin.h>
 
+#include <initializer_list>
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -58,7 +63,7 @@
 
 namespace {
 
-constexpr char kName[] = "AtlasVI Loader", kVersion[] = "1.0.4";
+constexpr char kName[] = "AtlasVI Loader", kVersion[] = "1.1.0";
 constexpr uint32_t kTitleStamp = 0x6AF783D4; // the build all of these places belong to: 1.0.2.1
 
 // The game's two readers of files each have a table of functions; the slots are the same in both.
@@ -184,6 +189,7 @@ struct OwnMap { // west, south, east, north
     float seen = 0;     // how far round oneself the fog lifts, in metres; 0: as the game has it
     int sea = 0;        // so many squares of 512 m farther east lies the grid of the sea; 0: as the game has it
     atlasvi::Outline keep; // the part of the old land that stays as it was, with its parked vehicles
+    bool no_missions = false, clean = false; // "S missions off", "S clean 1": the settings "missions" and "clean", written into the map's own list
 };
 
 struct PlacementBox {
@@ -506,6 +512,7 @@ bool pictures_at(const char* text, std::vector<uint64_t>& out)
 // "F <place in the program, hex> <number>": a picture setting of the game that is held at this value.
 // "R <16 digits>": a file of any other kind that is left out (a square of the old road net).
 // "A <x> <y>": the next corner of the part of the old land that stays as it was, with its parked vehicles (outline.hpp).
+// "S missions off", "S clean 1": the settings "missions" and "clean" (no_missions.hpp), said by the map itself, so that every copy of the map has them.
 // Returns how many lines it could not read.
 uint32_t parse(const char* text, size_t size, std::vector<uint64_t>& placements, std::vector<uint64_t>& solids, std::vector<SolidBox>& solid_boxes,
     std::vector<PlacementBox>& placement_boxes, std::vector<uint64_t>& pictured, OwnMap* own_map = nullptr, std::vector<uint64_t>* own_pictures = nullptr, std::vector<Held>* held = nullptr, std::vector<uint64_t>* others = nullptr,
@@ -559,6 +566,8 @@ uint32_t parse(const char* text, size_t size, std::vector<uint64_t>& placements,
                 one.seen = own_map->seen;
                 one.sea = own_map->sea;
                 one.keep = own_map->keep;
+                one.no_missions = own_map->no_missions;
+                one.clean = own_map->clean;
                 *own_map = one;
                 own_map->known = true;
             } else if (float corner[2]{}; own_map && line[0] == 'A' && line[1] == ' ' && heights_at(line + 1, corner, 2)) {
@@ -576,6 +585,10 @@ uint32_t parse(const char* text, size_t size, std::vector<uint64_t>& placements,
                 held->push_back(one_held);
             } else if (numbered && others && line[0] == 'R' && line[18] == 0) {
                 others->push_back(v);
+            } else if (own_map && !std::strcmp(line, "S missions off")) {
+                own_map->no_missions = true;
+            } else if (own_map && !std::strcmp(line, "S clean 1")) {
+                own_map->clean = true;
             } else {
                 ++bad;
             }
@@ -1389,9 +1402,13 @@ void* on_map_place(uint8_t* camera, float* out, const float* in) noexcept
 
 std::atomic<uint32_t> g_own_files{0}, g_own_streams{0}; // how often the game opened a picture file of ours
 
+namespace missions { void tick(Plugin* p, double dt) noexcept; } // no_missions.inl
+namespace sounds { void tick(Plugin* p, double dt) noexcept; } // old_sounds.inl
 void VISE_CALL tick(void* user, double dt) noexcept
 {
     auto* const p = static_cast<Plugin*>(user);
+    missions::tick(p, dt);
+    sounds::tick(p, dt);
     if (!p->held.empty())
         p->held_again += hold(p->held, p->base, [](void* who, const Held& h, float was) { log(static_cast<Plugin*>(who), VISE_LOG_INFO, "setting at %x: the game had %g, held at %g", h.place, was, h.value); }, p);
     p->since += dt;
@@ -1583,7 +1600,11 @@ DWORD setting(const char* name, wchar_t* out, DWORD room, bool is_path)
     return all > 0 ? static_cast<DWORD>(all) : 0;
 }
 vise_str_view_t view(const char* t) { return {t, std::strlen(t)}; }
+#include "no_missions.hpp"
 #include "bare_map.inl"
+#include "no_missions.inl"
+#include "old_sound_areas.hpp"
+#include "old_sounds.inl"
 
 void told_ahead(size_t files, uint32_t bad, double seconds) noexcept
 {
@@ -1640,6 +1661,23 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     const DWORD bare_length = setting("bare_map", bare, 8, false);
     read_bare({bare, bare_length < 8 ? bare_length : 0});
     if (g_bare_map) leave_old_lists(p->others), leave_old_places(p->placements);
+    wchar_t no_missions[8]{};
+    const DWORD no_missions_length = setting("missions", no_missions, 8, false);
+    missions::read({no_missions, no_missions_length < 8 ? no_missions_length : 0});
+    if (p->own_map.no_missions) missions::g_off = true; // said by the map's own list
+    wchar_t clean[8]{};
+    const DWORD clean_length = setting("clean", clean, 8, false);
+    missions::read_clean({clean, clean_length < 8 ? clean_length : 0});
+    if (p->own_map.clean) missions::g_clean = true;
+    if (!g_bare_map) missions::g_clean = false; // only a bare map can be clean
+    (void)setting("story_note", missions::g_story_note, 519, true); // where the save's story, in per cent, is written for whoever started the game
+    wchar_t load_scene[8]{};
+    const DWORD load_scene_length = setting("load_scene", load_scene, 8, false);
+    if (load_scene_length && load_scene_length < 8) missions::read_scene({load_scene, load_scene_length});
+    wchar_t old_sounds[8]{};
+    const DWORD old_sounds_length = setting("old_sounds", old_sounds, 8, false);
+    sounds::read({old_sounds, old_sounds_length < 8 ? old_sounds_length : 0});
+    if (g_bare_map && !sounds::g_keep && !sounds::start(host)) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S OWN SOUNDS CANNOT BE SWITCHED OFF");
     static wchar_t places[1024];
     const DWORD places_length = setting("places", places, 1024, true);
     if (places_length > 0 && places_length < 1024)
@@ -1793,6 +1831,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         log(p, VISE_LOG_WARN, "NEW PIECES OF THE MAP WILL NOT SHOW: the table of a square is not the one it knows");
     if (g_bare_map)
         log(p, VISE_LOG_INFO, "bare map: %s", !bare::start_bare(p, host) ? "NOT IN PLACE" : "icons and painted areas are kept away, the fog is left alone");
+    if (missions::g_clean)
+        log(p, VISE_LOG_INFO, "clean map: %s", missions::start(p, host, false, false) ? "nothing of the old land comes into being: its scripts never start and its places are hidden, from the first moment" : "NOT ALL IN PLACE");
+    else if (missions::g_off)
+        log(p, VISE_LOG_INFO, "no missions: %s", missions::start(p, host, !g_bare_map, !g_bare_map) ? "the old land's missions are held back and the places where they begin are hidden" : "NOT ALL IN PLACE");
     p->ticking = host->register_tick(host->ctx, &tick, p, &p->tick) == VISE_OK;
     log(p, leaves && numbers && raised ? VISE_LOG_INFO : VISE_LOG_WARN, "v%s: %zu placement files and %zu solids are to be left out%s; %s; %s; %zu solids and %zu placement files have new heights: %s; %zu 3D files of our own: %s", kVersion, p->placements.size(), p->solids.size(),
         bad ? " (some lines of the list could not be read)" : "", leaves ? "the game asks here for the kind of a file" : "NOT IN PLACE: the pack reader's table is not the one it knows",

@@ -1,6 +1,9 @@
 // icons.inl: our own icons, as lines on a grid of 24 by 24. M: go there, L: a line to there, O: a ring, D: a dot
 constexpr const char* kIconHand = "M6 3 L6 18 L10 14.4 L12.6 20.3 L15 19.2 L12.5 13.4 L17.8 13 L6 3";
 constexpr const char* kIconDraw = "M4 20 L5.1 15.3 L15.8 4.6 L19.4 8.2 L8.7 18.9 L4 20 M13.3 7.1 L16.9 10.7";
+constexpr const char* kIconStraight = "M7.1 16.9 L16.9 7.1 O5 19 2.6 O19 5 2.6"; // from one point to the other
+constexpr const char* kIconArc = "M5 16.2 L5.9 12.4 L8 9 L11.2 6.6 L16.2 5.1 O5 19 2.6 O19 5 2.6"; // one bend
+constexpr const char* kIconSpline = "M4.6 16.6 L6 12.6 L8.4 10.8 L11 11.6 L13.2 13.2 L15.6 12.6 L17.6 10 L18.9 7.4 O4 19 2.2 O19.7 5 2.2 O12.1 12.4 1.6";
 constexpr const char* kIconBend = "M4.2 19.5 L6 14 L10 9.9 M13.2 9.2 L17 8 L20 4.5 O11.6 9.4 2.1 D4 19.6 1.9 D20 4.4 1.9";
 constexpr const char* kIconRound = "O12 12 5.2 M12 2.4 L12 6.8 M12 17.2 L12 21.6 M2.4 12 L6.8 12 M17.2 12 L21.6 12";
 constexpr const char* kIconBin = "M4.8 7 L19.2 7 M9.4 6.6 L9.4 4.2 L14.6 4.2 L14.6 6.6 M6.4 7 L7.4 20.2 L16.6 20.2 L17.6 7 M10.3 10.6 L10.6 16.6 M13.7 10.6 L13.4 16.6";
@@ -23,6 +26,7 @@ constexpr const char* kIconMap = "M3 6.2 L9 3.8 L15 6.2 L21 3.8 L21 17.8 L15 20.
 constexpr const char* kIconDown = "M7 10 L12 15 L17 10";
 constexpr const char* kIconRight = "M10 7 L15 12 L10 17";
 constexpr const char* kIconSeek = "O10.5 10.5 6.2 M15 15 L20.4 20.4";
+constexpr const char* kIconHidden = "M2 12 L5.2 8.4 L8.8 6.3 L12 5.7 L15.2 6.3 L18.8 8.4 L22 12 L18.8 15.6 L15.2 17.7 L12 18.3 L8.8 17.7 L5.2 15.6 L2 12 O12 12 3.1 M4 20.5 L20 3.5"; // an eye with a line through it
 constexpr const char* kIconClose = "M6 6 L18 18 M18 6 L6 18";
 constexpr const char* kIconBrush = "M14.4 3.6 L20.4 9.6 L12.6 15.6 L8.4 11.4 L14.4 3.6 M8.4 11.4 L5.6 14.4 L6 17 L3.4 20.6 L9.4 19.4 L12.6 15.6";
 constexpr const char* kIconPicker = "M4 20 L4.8 16.6 L12.4 9 L15 11.6 L7.4 19.2 L4 20 M11 7.6 L16.4 13 M14 7.6 L17.2 4.2 L19.8 6.8 L16.4 10";

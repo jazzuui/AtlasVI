@@ -8,6 +8,7 @@ namespace AtlasVI
         // Own: exactly what the canvas has, nothing to change
         // The box round the game's own state border, 8,704 m further east, where the canvas has Leonida's sea. The canvas tools use the same numbers.
         public static MapSize Leonida() { return new MapSize { X = -1088, Y = -8192, W = 12416, H = 17856, Big = new float[] { -2088, -10192, 12328, 11664 }, Zoom = .04f }; }
+        public static MapSize All() { return new MapSize { X = -16384, Y = -16384, W = 32768, H = 32768, Own = true, Words = "the whole of Leonida" }; } // the game's own land with the sea round it
         public static string Km(int m) { return Units.Of(m, "0.0"); }
         public static string Both(int w, int h) { return Km(w) + " x " + Km(h) + " " + Units.Name; }
         public const int Least = 2000, Most = 24576;
@@ -59,10 +60,10 @@ namespace AtlasVI
     }
     public sealed class NewMap : Job
     {
-        const string Half = " (being made "; readonly string from, maps, name; readonly MapSize size; readonly Ground ground; public string Folder { get; private set; }
+        const string Half = " (being made "; readonly string from, maps, name; readonly MapSize size; readonly Ground ground; readonly World_ kind; public string Folder { get; private set; }
         public static readonly string[] Names = Names_(); // map_names.txt: one name on a line, as many as one likes
         static string[] Names_() { using (var s = typeof(NewMap).Assembly.GetManifestResourceStream("map_names.txt")) using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd().Split('\n').Select(Clean).Where(l => l.Length > 0 && l[0] != ';').Distinct(StringComparer.OrdinalIgnoreCase).ToArray(); }
-        public NewMap(string home, string maps, string name, MapSize size, Ground ground = null) { this.ground = ground; from = Canvas.Place(home); this.maps = maps; this.name = Clean(name); this.size = size; }
+        public NewMap(string home, string maps, string name, MapSize size, Ground ground = null, World_ kind = null) { this.kind = kind ?? World_.All[0]; this.ground = this.kind.Land ? null : ground; from = this.kind.Land ? World_.LeonidaPlace(home) : Canvas.Place(home); this.maps = maps; this.name = Clean(name); this.size = size; }
         public override string Title { get { return "MAKING YOUR MAP..."; } }
         public static string Clean(string name) { return Regex.Replace(name ?? "", @"\s+", " ").Trim(); }
         public static string FolderOf(string name) // plain letters only: the game's tools do not all read others
@@ -71,9 +72,9 @@ namespace AtlasVI
         }
         public static string Suggest(Paths p, Random r) { var used = new HashSet<string>(p.List().Select(m => m.Name), StringComparer.CurrentCultureIgnoreCase); var free = Names.Where(n => !used.Contains(n) && !Taken(p.MapsFolder, n)).ToArray(); return free.Length > 0 ? free[r.Next(free.Length)] : "My map"; }
         static bool Taken(string maps, string name) { string t = Path.Combine(maps, FolderOf(name)); return Directory.Exists(t) || File.Exists(t); }
-        public static string Before(string home, Paths p, string name) // "" = it can start
+        public static string Before(string home, Paths p, string name, World_ kind = null) // "" = it can start
         {
-            name = Clean(name); if (!Canvas.There(home)) return "You need an Empty Canvas first."; if (name.Length == 0) return "Give your map a name first."; if (name.Length > 40) return "That name is too long, 40 letters at most."; if (name.IndexOfAny(new[] { '"', '\\', '|', '<', '>' }) >= 0) return "Please leave \" \\ | < > out of the name.";
+            name = Clean(name); { string why = (kind ?? World_.All[0]).Lacks(home); if (why.Length > 0) return why; } if (name.Length == 0) return "Give your map a name first."; if (name.Length > 40) return "That name is too long, 40 letters at most."; if (name.IndexOfAny(new[] { '"', '\\', '|', '<', '>' }) >= 0) return "Please leave \" \\ | < > out of the name.";
             try { string full = Path.GetFullPath(p.MapsFolder); if (Regex.IsMatch(full, @"[\\/]Building Kit([\\/]|$)", RegexOptions.IgnoreCase)) return "The maps folder may not be inside the Building Kit. Choose another one under Settings."; if (Taken(full, name) || p.List().Any(m => string.Equals(m.Name, name, StringComparison.CurrentCultureIgnoreCase))) return "You have a map called " + name + " already. Take another name."; } catch (Exception e) { return "The maps folder does not work: " + e.Message; } return "";
         }
         static string N(float f) { return f.ToString("0.####", CultureInfo.InvariantCulture); }
@@ -86,6 +87,7 @@ namespace AtlasVI
             if (ground.Textures.Length > 0) { Directory.CreateDirectory(Path.Combine(half, "textures")); foreach (string f in Directory.GetFiles(ground.Textures)) File.Copy(f, Path.Combine(half, "textures", Path.GetFileName(f)), false); } Directory.CreateDirectory(Path.Combine(half, "scripts")); foreach (string f in Directory.GetFiles(ground.Scripts, "*.luau")) File.Copy(f, Path.Combine(half, "scripts", Path.GetFileName(f)), false); if (Directory.EnumerateFiles(Path.Combine(half, "world"), "*", SearchOption.AllDirectories).Count() != files.Count) throw new IOException("not everything of the ground was taken over");
         }
         string Ini() { return string.Join("\r\n", new[] { "; a map for AtlasVI: a copy of the Empty Canvas. Paths without a drive letter count from this folder.", "name=" + name, "created=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), "world=world", "scripts=scripts", "bare_map=1", "; no height file: open sea everywhere, this deep", "floor=-70", "base=empty", "grid=flat", "crc32=0", "; the area to build on, in metres", "x0=" + size.X, "y0=" + size.Y, "width=" + size.W, "height=" + size.H, "; how far the big map can be moved (west south east north), and its smallest zoom", "map=" + string.Join(" ", size.Big.Select(N)) + " " + N(size.Zoom), "tiles=tiles.bin", "edits=work", "" }); }
+        string LandIni() { return string.Join("\r\n", new[] { "; a map for AtlasVI: the game's own Leonida, without its missions (a copy of the Leonida Canvas). Paths without a drive letter count from this folder.", "name=" + name, "created=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), "world=world", "scripts=scripts", "floor=-70", "base=leonida", "grid=flat", "crc32=0", "; the area to build on, in metres", "x0=" + size.X, "y0=" + size.Y, "width=" + size.W, "height=" + size.H, "tiles=tiles.bin", "edits=work", "" }); }
         public static string Settings(string text, MapSize s) // the same sizes for the plugin that loads the world. Its building area may only grow: old things of the game are kept out of it
         {
             string nl = text.Contains("\r\n") ? "\r\n" : "\n"; string[] l = text.Split(new[] { nl }, StringSplitOptions.None); float[] o = MapSize.Line(l, "K", 4); MapSize.Line(l, "G", 4); MapSize.Line(l, "Z", 1); if (s.Own) return text; Action<string, string> put = (k, v) => l[Array.FindIndex(l, q => q.StartsWith(k + " "))] = k + " " + v;
@@ -105,7 +107,7 @@ namespace AtlasVI
                     if (!stop)
                     {
                         Say("Finishing " + name + "...", 0, 0); var there = new DirectoryInfo(half).EnumerateFiles("*", SearchOption.AllDirectories).ToList(); if (ground == null && (there.Count != files.Count || there.Sum(f => f.Length) != all)) throw new IOException("not everything was copied");
-                        if (ground == null) File.WriteAllBytes(Path.Combine(half, "tiles.bin"), new byte[0]); string h = Path.Combine(half, @"world\heights.txt"); string was = File.ReadAllText(h), now = Settings(was, size); if (now != was) File.WriteAllText(h, now, new UTF8Encoding(false)); Directory.CreateDirectory(Path.Combine(half, "work")); File.WriteAllText(Path.Combine(half, "map.ini"), ground != null ? GroundIni() : Ini(), new UTF8Encoding(false)); Map m = Map.Read(half); if (!m.Good) throw new InvalidDataException(m.Wrong);
+                        if (ground == null) File.WriteAllBytes(Path.Combine(half, "tiles.bin"), new byte[0]); string h = Path.Combine(half, @"world\heights.txt"); string was = File.ReadAllText(h), now = kind.Land ? was : Settings(was, size); if (now != was) File.WriteAllText(h, now, new UTF8Encoding(false)); Directory.CreateDirectory(Path.Combine(half, "work")); File.WriteAllText(Path.Combine(half, "map.ini"), kind.Land ? LandIni() : ground != null ? GroundIni() : Ini(), new UTF8Encoding(false)); Map m = Map.Read(half); if (!m.Good) throw new InvalidDataException(m.Wrong);
                         for (int i = 0; ; ++i) try { Directory.Move(half, to); break; } catch (IOException) { if (i > 20 || Directory.Exists(to)) throw; Thread.Sleep(250); } Folder = to; good = true; end = name + " is ready! Press Open and start building.";
                     }
                 }
@@ -117,14 +119,9 @@ namespace AtlasVI
     }
     public sealed class Trash : Job // "Delete this map": its folder goes to the Recycle Bin, where one can get it back. Only a folder in which nothing lies but what AtlasVI made itself
     {
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)] struct Order { public IntPtr Window; public uint What; public string From, To; public ushort How; [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] public bool Stopped; public IntPtr Names; public string Title; }
-        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SHFileOperationW(ref Order o);
-        public readonly Map Of; public Trash(Map m) { Of = m; } public override string Title { get { return "DELETING THE MAP..."; } } public override void Stop() { }
+        public readonly Map Of; readonly bool good_bye; public Trash(Map m, bool forever = false) { Of = m; good_bye = forever; } public override string Title { get { return "DELETING THE MAP..."; } } public override void Stop() { }
         static readonly Regex ours = new Regex(@"^(map\.ini|tiles\.bin|picture( before)?\.jpg|scripts|textures|work|world([ -].*)?|desktop\.ini|thumbs\.db)$", RegexOptions.IgnoreCase);
-        public static Func<string, string> Throw = folder => // Windows' own way; if it does not fit into the bin, Windows asks before anything is gone for good. "" = it is in the bin
-        {
-            int r = 0; bool no = false; var t = new Thread(() => { var o = new Order { What = 3, From = folder + "\0\0", How = 0x40 | 0x10 | 0x4000 }; r = SHFileOperationW(ref o); no = o.Stopped; }); t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join(); return !Directory.Exists(folder) ? "" : no ? "It stays where it is." : "Windows could not move it to the Recycle Bin. Is something in its folder open? (" + r + ")";
-        };
+        public static Func<string, Action<float>, string> Throw = Bin.Throw; // "" = it is in the bin
         public static string Before(string home, Map m) // "" = it may go
         {
             try
@@ -134,6 +131,28 @@ namespace AtlasVI
             }
             catch (Exception e) { return "It did not work: " + e.Message; }
         }
-        protected override void Work() { Say("Moving " + Of.Name + " to the Recycle Bin...", 0, 0); string why; try { why = Throw(Of.Folder); } catch (Exception e) { why = "It did not work: " + e.Message; } Finish(why.Length == 0, why.Length == 0 ? Of.Name + " is in the Recycle Bin. You can still get it back from there." : why); }
+        void At(string t, float part) { Say(t, 1 + (int)(Math.Max(0, Math.Min(1f, part)) * 1000), 1000); }
+        protected override void Work()
+        {
+            string why = "", name = Of.Name; var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                At("Counting its files...", 0); var files = new List<string>(); var folders = new List<string>(); var next = new Stack<string>(); next.Push(Of.Folder); // links are never followed
+                while (next.Count > 0) { string d = next.Pop(); folders.Add(d); foreach (var q in new DirectoryInfo(d).EnumerateFileSystemInfos()) if ((q.Attributes & FileAttributes.Directory) == 0) files.Add(q.FullName); else if ((q.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("there is a link to another folder in it: " + q.Name); else next.Push(q.FullName); }
+                if (good_bye)
+                {
+                    int n = 0; foreach (string f in files) { var a = File.GetAttributes(f); if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(f, a & ~FileAttributes.ReadOnly); File.Delete(f); if (++n % 50 == 0) At("Deleting it for good...", n / (float)files.Count * .98f); }
+                    for (int i = folders.Count - 1; i >= 0; --i) Directory.Delete(folders[i], false);
+                }
+                else
+                { // Windows moves the folder in one go and only says when it is done. Until then the bar follows how long so many files take: 0.06 ms each, measured
+                    string words = "Moving it to the Recycle Bin..."; double all = 400 + files.Count * .065, from = watch.Elapsed.TotalMilliseconds; bool done = false; var tick = new Thread(() => { while (!done) { double x = (watch.Elapsed.TotalMilliseconds - from) / all; At(words, (float)(x < .8 ? x : .8 + .19 * (1 - Math.Exp((.8 - x) * 3)))); Thread.Sleep(40); } }) { IsBackground = true }; tick.Start();
+                    try { why = Throw(Of.Folder, null); } finally { done = true; tick.Join(); }
+                }
+            }
+            catch (Exception e) { why = "It did not work: " + e.Message; }
+            if (why.Length == 0) { At("Done!", 1); int rest = 900 - (int)watch.ElapsedMilliseconds; Thread.Sleep(Math.Max(350, rest)); } // long enough to be read
+            Finish(why.Length == 0, why.Length > 0 ? why : good_bye ? name + " is gone for good." : name + " is in the Recycle Bin. You can still get it back from there.");
+        }
     }
 }
