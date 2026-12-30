@@ -123,6 +123,7 @@ A big map can take 5 minutes or more to load. A new map took about 2 and a half 
 | VODKA 0.8.1 with VISE 0.9.7 | AtlasVI was made with it | Tested |
 | VODKA 0.8.1 with VISE 1.2.1 | the change from Vodka Continued to it in AtlasVI's settings, a map opened again, the pages Player and Settings, a bridge over the sea, Save and Build, standing on the beach | Tested |
 | VODKA 0.8.1 with VISE 1.2.0 | a first start with the download from here: a new map, an island, a road, Save and Build, solid ground, the pages Terrain, Roads, Library, Theme, Player and Settings; AtlasVI Travel into the story and onto the new map | Tested |
+| Vodka Continued 1.1.3 with VISE 1.2.2 | a map opened again, a new hill, Save and Build, the pages Terrain, Paint and Roads | Tested |
 | Vodka Continued 1.1.3 with VISE 1.2.1 | a first start with the download from here, every page of the editor, a new island, a road, Save and Build, a truck through tunnels, and AtlasVI Travel onto a map | Tested |
 | Vodka Continued 1.1.3 with VISE 1.2.0 | the change from 1.1.2 to it, a map opened again, roads, bridges and tunnels, walking and standing on them, Save and Build | Tested |
 | Vodka Continued 1.1.2 with VISE 1.2.0 | the change from VODKA to it in AtlasVI's settings, a map opened again, a new hill, Save and Build, solid ground, AtlasVI Travel, a called car, the big map | Tested |
