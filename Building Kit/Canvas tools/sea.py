@@ -77,8 +77,8 @@ def frames(game, world):
     return n
 
 
-def water(game, world):
-    """where there is water at all: one big piece of sea instead of the game's 2,600 pieces of sea, lakes and rivers"""
+def water(game, world, east=0):
+    """where there is water at all: one big piece of sea instead of the game's 2,600 pieces of sea, lakes and rivers. east: so many squares of 512 m farther east lies the grid of its pictures"""
     u, first, size = struct.unpack_from, 0x30, 44
     b = game.file('levels.rpf', 'levels/americas/water')
     n = u('<I', b, 12)[0] // size
@@ -90,7 +90,7 @@ def water(game, world):
             best = (x1 - x0) * (y1 - y0), q[8:]
     if best is None:
         raise other_form('the list of the water')
-    pieces = struct.pack('<4h', *WATER) + best[1] + (bytes(8) + best[1]) * (n - 1)
+    pieces = struct.pack('<4h', WATER[0] + 512 * east, WATER[1], WATER[2] + 512 * east, WATER[3]) + best[1] + (bytes(8) + best[1]) * (n - 1)
     return out.data(world, 'levels/americas/water', b[:first] + pieces + b[first + size * n:])
 
 

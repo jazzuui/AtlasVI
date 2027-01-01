@@ -1,10 +1,10 @@
-// paint.inl: painting the ground: sand, moss, grass, jungle. The game's fine ground mixes four pictures by four numbers at every point; painting changes these numbers, the pictures are the map's own.
+// paint.inl: painting the ground: sand, moss, grass, jungle, and rock (how rock is kept: stones.inl). The game's fine ground mixes four pictures by four numbers at every point; painting changes these numbers, the pictures are the map's own.
 // One number a metre: three weights and how much of it is painted (0 = the ground as it was). The far ground has one plain picture and stays as it is until the island is built.
-struct Folder { const char* name; int n, l[4]; }; // materials by kind, on the Paint and the Roads page
-enum Soil { Sand_, Moss_, Grass_, Jungle_, Before_ }; constexpr int Soils = 5;
-constexpr const char* kSoil[Soils] = {"Golden sand", "Mossy sand", "Fresh grass", "Jungle leaves", "As it was"}; constexpr const char* kSoilKey[4] = {"golden sand", "mossy sand", "fresh grass", "jungle leaves"};
-constexpr const char* kSoilHelp[Soils] = {"Beaches and bare paths", "Sand with green in it, good for edges", "Meadows. Covers old sand roads too", "Dark leaves on the ground, for under the trees", "Takes your paint away again"};
-constexpr Folder kSoilFolder[] = {{"Sand", 2, {Sand_, Moss_}}, {"Grass", 2, {Grass_, Jungle_}}}; constexpr int SoilFolders = 2; constexpr float kSoilWeight[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {0, 0, 0}};
+struct Folder { const char* name; int n, l[8]; }; // materials by kind, on the Paint and the Roads page
+enum Soil { Sand_, Moss_, Grass_, Jungle_, Before_, Stone_ /* and the other rocks behind it */ }; constexpr int Soils = 5, Materials = Soils + rock::kKinds;
+constexpr const char* kSoil[] = {"Golden sand", "Mossy sand", "Fresh grass", "Jungle leaves", "As it was", "Grey rock", "Brown rock", "Sandstone", "Slate", "Pale rock", "Craggy rock"}; static_assert(std::size(kSoil) == Materials); constexpr const char* kSoilKey[4] = {"golden sand", "mossy sand", "fresh grass", "jungle leaves"};
+constexpr const char* kSoilHelp[Materials] = {"Beaches and bare paths", "Sand with green in it, good for edges", "Meadows. Covers old sand roads too", "Dark leaves on the ground, for under the trees", "Takes your paint away again", "Mountains and cliffs", "Earthy cliffs, good between green slopes", "Warm rock for coasts and canyons", "Nearly black, for sharp peaks", "Bright rock with big smooth faces", "Rough rock, full of cracks"};
+constexpr Folder kSoilFolder[] = {{"Sand", 2, {Sand_, Moss_}}, {"Grass", 2, {Grass_, Jungle_}}, {"Rock", rock::kKinds, {Stone_, Stone_ + 1, Stone_ + 2, Stone_ + 3, Stone_ + 4, Stone_ + 5}}}; constexpr int SoilFolders = 3; static_assert(rock::kKinds == 6); constexpr float kSoilWeight[4][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {0, 0, 0}};
 struct { bool on = false; int soil = Grass_; float vary = .6f; } Paint; // vary: how much of the other grounds is mixed in, in patches. One picture alone repeats every few metres, and a big meadow of it looks knitted
 void mix_of(int soil, float x, float y, float vary, float* s) // the four shares at this place: patches of some 40 m, broken up by smaller ones
 {
@@ -29,15 +29,21 @@ uint32_t painted(uint32_t was, int soil, float k, const float* mix = nullptr) //
     for (int c = 0; c < 3; ++c) { const float had = static_cast<float>((was >> 8 * c) & 255), to = mix ? mix[c] : kSoilWeight[soil][c], v = (had * a * (1 - k) + to * (1 - (a * (1 - k)) / b) * b) / b, q = to > had ? std::ceil(v - .01f) : std::floor(v + .01f); o |= static_cast<uint32_t>(std::clamp(q, 0.f, 255.f)) << 8 * c; }
     return o;
 }
+StoneField& touch_stone(int fi, int fj); std::array<uint8_t, 64 * 64>& over_stone(int fi, int fj); uint16_t stoned(uint16_t was, int kind, float k, uint8_t& over); uint16_t unstoned(uint16_t was, float k); uint16_t grounded(uint16_t was, int itself, float k); // stones.inl
 void dab_paint(float x, float y, float dt)
 {
+    const int stone_ = Paint.soil - Stone_ + 1; Whole up; // which rock the brush paints; none: 0 and less
     const float r = g_set.size, soft = std::max(.02f, g_set.soft); const int x0 = static_cast<int>(std::floor(x - r)), y0 = static_cast<int>(std::floor(y - r)), x1 = static_cast<int>(std::ceil(x + r)), y1 = static_cast<int>(std::ceil(y + r));
     for (int fj = down(y0); fj <= down(y1); ++fj) for (int fi = down(x0); fi <= down(x1); ++fi) {
-        PaintField* field = nullptr; const auto had = g_paint.find(key(fi, fj)); if (Paint.soil == Before_ && had == g_paint.end()) continue; const float (*mix)[3] = nullptr; const bool mixes = Paint.soil != Before_ && Paint.vary > .01f;
+        PaintField* field = nullptr; StoneField* stone = nullptr; std::array<uint8_t, 64 * 64>* over = nullptr; const bool had = g_paint.count(key(fi, fj)) > 0, had_stone = g_stone.count(key(fi, fj)) > 0; if (Paint.soil == Before_ && !had && !had_stone) continue; const float (*mix)[3] = nullptr; const bool mixes = Paint.soil != Before_ && Paint.vary > .01f;
         for (int q = std::max(y0, fj * 64); q <= std::min(y1, fj * 64 + 63); ++q) for (int p = std::max(x0, fi * 64); p <= std::min(x1, fi * 64 + 63); ++p) {
             const float d = std::hypot(static_cast<float>(p) - x, static_cast<float>(q) - y) / r; if (d >= 1) continue; float k = ease((1 - d) / soft) * allow_at(p, q);
             if (g_set.steep && k > 0) { const float gx = (height(static_cast<float>(p) + 2, static_cast<float>(q)) - height(static_cast<float>(p) - 2, static_cast<float>(q))) / 4, gy = (height(static_cast<float>(p), static_cast<float>(q) + 2) - height(static_cast<float>(p), static_cast<float>(q) - 2)) / 4, s = ease((std::hypot(gx, gy) - .30f) / .20f); k *= g_set.steep == 1 ? s : 1 - s; }
-            k = std::min(1.f, k * g_set.strength * dt * .5f); if (k <= .002f) continue; if (!field) field = &touch_paint(fi, fj); const size_t at_ = static_cast<size_t>((q & 63) * 64 + (p & 63)); if (mixes && !mix) mix = wanted_mix(Paint.soil, fi, fj); uint32_t& v = (*field)[at_]; v = painted(v, Paint.soil, k, mix ? mix[at_] : nullptr);
+            k = std::min(1.f, k * g_set.strength * dt * .5f); if (k <= .002f) continue;
+            const size_t n_ = static_cast<size_t>((q & 63) * 64 + (p & 63)); if (stone_ > 0) { if (!stone) { stone = &touch_stone(fi, fj); over = &over_stone(fi, fj); } uint16_t& s = (*stone)[n_]; s = stoned(s, stone_, k, (*over)[n_]); continue; }
+            if (Paint.soil == Before_) { if (had_stone) { if (!stone) stone = &touch_stone(fi, fj); uint16_t& s = (*stone)[n_]; s = unstoned(s, k); } if (!had) continue; }
+            else if (g_rock.on || had_stone) { const int itself = rock_itself(up, p, q, 1, nullptr); const uint16_t is = had_stone || stone ? (stone ? *stone : g_stone[key(fi, fj)])[n_] : uint16_t{0}; if (itself || is & 15) { if (!stone) stone = &touch_stone(fi, fj); (*stone)[n_] = grounded(is, itself, k); } } // ground over rock: the ground is seen
+            if (!field) field = &touch_paint(fi, fj); const size_t at_ = static_cast<size_t>((q & 63) * 64 + (p & 63)); if (mixes && !mix) mix = wanted_mix(Paint.soil, fi, fj); uint32_t& v = (*field)[at_]; v = painted(v, Paint.soil, k, mix ? mix[at_] : nullptr);
         }
     }
     g_worked[0] = x; g_worked[1] = y; g_worked[2] = 1; tiles_round(x, y, r + 2, wait_for);

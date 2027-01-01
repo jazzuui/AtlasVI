@@ -20,7 +20,7 @@ namespace AtlasVI
         static MapSize Of(MapSize usual, int W_, int H_) // round the same middle
         {
             if (usual.Room != null) { W_ = Math.Min(W_, usual.Room[2]); H_ = Math.Min(H_, usual.Room[3]); } if (W_ == usual.W && H_ == usual.H) return usual;
-            int cx = usual.X + usual.W / 2, cy = usual.Y + usual.H / 2; if (usual.Start != null) { cx = usual.Start[0]; cy = usual.Start[1]; } int x = (int)Math.Floor((cx - W_ / 2) / 64.0) * 64, y = (int)Math.Floor((cy - H_ / 2) / 64.0) * 64; if (usual.Room != null) { x = Inside(x, W_, usual.Room[0], usual.Room[2]); y = Inside(y, H_, usual.Room[1], usual.Room[3]); } return new MapSize { Room = usual.Room, Start = usual.Start, X = x, Y = y, W = W_, H = H_, Big = new float[] { x - 1000, y - 2000, x + W_ + 1000, y + H_ + 2000 }, Zoom = usual.Zoom, Words = Both(W_, H_) };
+            int cx = usual.X + usual.W / 2, cy = usual.Y + usual.H / 2; if (usual.Start != null) { cx = usual.Start[0]; cy = usual.Start[1]; } int x = (int)Math.Floor((cx - W_ / 2) / 64.0) * 64, y = (int)Math.Floor((cy - H_ / 2) / 64.0) * 64; if (usual.Room != null) { x = Inside(x, W_, usual.Room[0], usual.Room[2]); y = Inside(y, H_, usual.Room[1], usual.Room[3]); } return new MapSize { Room = usual.Room, Start = usual.Start, X = x, Y = y, W = W_, H = H_, Big = new float[] { x - 1000, y - 2000, x + W_ + 1000, y + H_ + 2000 }, Zoom = Math.Min(usual.Zoom, (float)Math.Round(360.0 / Math.Max(W_, H_), 4)), Words = Both(W_, H_) }; // a bigger map can be zoomed out further
         }
         public static MapSize Part(MapSize all, int w, int h) { return Of(all, w, h); }
         static int Inside(int a, int size, int low, int room) { return Math.Max(low, Math.Min(low + (room - size) / 64 * 64, a)); }
@@ -41,26 +41,33 @@ namespace AtlasVI
     // Real ground under the sea: a world made once, of which every new map gets a twin (hard links: no room, a few seconds). Building Kit\Ground\ground.ini says where it is; without it a new map is a copy of the canvas, as before.
     public sealed class Ground
     {
-        public string World = "", Tiles = "", Twins = "", Builder = "", Scripts = "", Floor = "", Textures = ""; public MapSize Size;
-        public static string Place(string home) { return Path.Combine(home, @"Building Kit\Ground\ground.ini"); }
-        public static Ground Read(string home) // null = there is none
+        public string World = "", Tiles = "", Twins = "", Builder = "", Scripts = "", Floor = "", Textures = ""; public MapSize Size; public int[] Area; // Area: the ground that is really there
+        // Bigger maps need more ground than the usual one. It is made when somebody wants such a map for the first time, and lies beside the usual ground: whatever fits into that one still gets that one
+        public const string WideName = "Big ground", WideArgs = "--size=24 --small"; public const double WideRoom = 3.0, WideFree = 9; public static readonly int[] Wide = { -10240, -11264, 24576, 24576 }; // as the canvas tools have it (ground.py, SIZES); the gigabytes it takes, and how many have to be free
+        public static string Place(string home, bool wide = false) { return Path.Combine(home, "Building Kit", wide ? WideName : "Ground", "ground.ini"); }
+        public static Ground Read(string home, bool wide = false) // null = there is none
         {
-            string f = Place(home); return File.Exists(f) ? From(f) : null;
+            string f = Place(home, wide); return File.Exists(f) ? From(f) : null;
         }
+        public static bool Links(string home, string maps) { try { return string.Equals(Path.GetPathRoot(Path.GetFullPath(home)), Path.GetPathRoot(Path.GetFullPath(maps)), StringComparison.OrdinalIgnoreCase); } catch (Exception) { return true; } } // on another drive a map can't share the files of its ground: it gets copies of all of them, 15 GB of the big one
+        public const double WideWhole = 15.1; public static bool HasWide(string home) { return File.Exists(Place(home, true)); }
+        public static bool CanWide(string home) { try { return HasWide(home) || File.ReadAllText(Canvas.GroundTool(home)).Contains("--size="); } catch (Exception) { return false; } } // older canvas tools know only the usual ground
+        public bool Holds(MapSize s) { return s.X >= Area[0] && s.Y >= Area[1] && s.X + s.W <= Area[0] + Area[2] && s.Y + s.H <= Area[1] + Area[3]; }
         public static Ground From(string f)
         {
             var k = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); foreach (string raw in File.ReadAllLines(f)) { string l = raw.Trim(); int e = l.IndexOf('='); if (e > 0 && l[0] != ';') k[l.Substring(0, e).Trim()] = l.Substring(e + 1).Trim(); }
             Func<string, string> path = q => { string v; if (!k.TryGetValue(q, out v) || v.Length == 0) throw new InvalidDataException("ground.ini has no line " + q + "="); v = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(f), v)); if (!File.Exists(v) && !Directory.Exists(v)) throw new InvalidDataException("the ground is not whole, this is missing: " + v); return v; };
             Func<string, int, int[]> nums = (q, n) => { string v; int[] o = null; if (k.TryGetValue(q, out v)) try { o = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(z => int.Parse(z, CultureInfo.InvariantCulture)).ToArray(); } catch (FormatException) { } if (o == null || o.Length != n) throw new InvalidDataException("ground.ini has a wrong line " + q + "="); return o; };
             var g = new Ground { World = path("world"), Tiles = path("tiles"), Twins = path("twins"), Builder = path("builder"), Scripts = path("scripts"), Textures = k.ContainsKey("textures") ? path("textures") : "", Floor = nums("floor", 1)[0].ToString(CultureInfo.InvariantCulture) }; string[] h = File.ReadAllLines(Path.Combine(g.World, "heights.txt")); int[] a = nums("area", 4), s = nums("start", 2); if (a[2] < MapSize.Least || a[3] < MapSize.Least || a.Any(v => v % 64 != 0) || s[0] <= a[0] || s[1] <= a[1] || s[0] >= a[0] + a[2] || s[1] >= a[1] + a[3]) throw new InvalidDataException("ground.ini has a wrong area or start");
-            g.Size = new MapSize { X = a[0], Y = a[1], W = a[2], H = a[3], Big = MapSize.Line(h, "G", 4), Zoom = MapSize.Line(h, "Z", 1)[0], Own = true, Room = a, Start = s, Words = MapSize.Both(a[2], a[3]) + ", with real ground" }; if (k.ContainsKey("usual")) { int[] u = nums("usual", 2); if (u[0] < MapSize.Least || u[1] < MapSize.Least || u[0] > a[2] || u[1] > a[3]) throw new InvalidDataException("ground.ini has a wrong line usual="); if (u[0] < a[2] || u[1] < a[3]) { MapSize all = g.Size; g.Size = MapSize.Part(all, u[0], u[1]); g.Size.Words += ", with real ground"; } } return g; // usual: the size a map has when nobody changes it, inside the area
+            g.Area = a; g.Size = new MapSize { X = a[0], Y = a[1], W = a[2], H = a[3], Big = MapSize.Line(h, "G", 4), Zoom = MapSize.Line(h, "Z", 1)[0], Own = true, Room = a, Start = s, Words = MapSize.Both(a[2], a[3]) + ", with real ground" }; if (k.ContainsKey("usual")) { int[] u = nums("usual", 2); if (u[0] < MapSize.Least || u[1] < MapSize.Least || u[0] > a[2] || u[1] > a[3]) throw new InvalidDataException("ground.ini has a wrong line usual="); if (u[0] < a[2] || u[1] < a[3]) { MapSize all = g.Size; g.Size = MapSize.Part(all, u[0], u[1]); g.Size.Words += ", with real ground"; } } return g; // usual: the size a map has when nobody changes it, inside the area
         }
         [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)] static extern bool CreateHardLinkW(string to, string from, IntPtr none);
         public static void Twin(string from, string to) { if (!CreateHardLinkW(to, from, IntPtr.Zero)) File.Copy(from, to, false); } // another disk, or a file that has all the names it can have
     }
-    public sealed class NewMap : Job
+    public sealed partial class NewMap : Job
     {
-        const string Half = " (being made "; readonly string from, maps, name; readonly MapSize size; readonly Ground ground; readonly World_ kind; public string Folder { get; private set; }
+        const string Half = " (being made "; readonly string from, maps, name; readonly MapSize size; Ground ground; readonly World_ kind; public string Folder { get; private set; }
+        public Canvas First; // the big ground, when it is not there yet: it is made before the map
         public static readonly string[] Names = Names_(); // map_names.txt: one name on a line, as many as one likes
         static string[] Names_() { using (var s = typeof(NewMap).Assembly.GetManifestResourceStream("map_names.txt")) using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd().Split('\n').Select(Clean).Where(l => l.Length > 0 && l[0] != ';').Distinct(StringComparer.OrdinalIgnoreCase).ToArray(); }
         public NewMap(string home, string maps, string name, MapSize size, Ground ground = null, World_ kind = null) { this.kind = kind ?? World_.All[0]; this.ground = this.kind.Land ? null : ground; from = this.kind.Land ? World_.LeonidaPlace(home) : Canvas.Place(home); this.maps = maps; this.name = Clean(name); this.size = size; }
@@ -96,10 +103,15 @@ namespace AtlasVI
         protected override void Work()
         {
             string half = ""; string end = ""; bool good = false;
+            if (First != null)
+            {
+                First.Python = Python; First.Go(); if (stop) First.Stop(); while (!First.Wait(100)) if (!stop) Say(First.Text, 1 + (int)(1000 * First.Part), 1000);
+                try { if (First.Good) ground = Ground.Read(Home, true); } catch (Exception e) { end = "It did not work: " + e.Message; } if (!First.Good || end.Length > 0) { Finish(false, end.Length > 0 ? end : First.End); return; }
+            }
             try
             {
                 string to = Path.Combine(Path.GetFullPath(maps), FolderOf(name)); Say("Looking at the canvas...", 0, 0); Directory.CreateDirectory(maps); foreach (string old in Directory.GetDirectories(maps, "*" + Half + "????????)")) if (Regex.IsMatch(old, @" \(being made [0-9a-f]{8}\)$")) Away(old); /* left behind when the PC went off halfway */ var files = new List<FileInfo>(); if (ground == null) foreach (string part in new[] { "world", "scripts" }) files.AddRange(new DirectoryInfo(Path.Combine(from, part)).EnumerateFiles("*", SearchOption.AllDirectories)); long all = files.Sum(f => f.Length), done = 0;
-                double free = new DriveInfo(Path.GetPathRoot(to)).AvailableFreeSpace / 1073741824.0, need = all / 1073741824.0 + 1; if (free < need) end = "Only " + free.ToString("0.0", CultureInfo.InvariantCulture) + " GB are free on that disk. It needs " + need.ToString("0.0", CultureInfo.InvariantCulture) + " GB.";
+                if (ground != null && !Ground.Links(ground.World, to)) all = new DirectoryInfo(ground.World).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); double free = new DriveInfo(Path.GetPathRoot(to)).AvailableFreeSpace / 1073741824.0, need = all / 1073741824.0 + 1; if (free < need) end = "Only " + free.ToString("0.0", CultureInfo.InvariantCulture) + " GB are free on that disk. It needs " + need.ToString("0.0", CultureInfo.InvariantCulture) + " GB.";
                 else
                 {
                     half = to + Half + Guid.NewGuid().ToString("N").Substring(0, 8) + ")"; int cut = from.TrimEnd('\\').Length + 1; if (ground != null) { Directory.CreateDirectory(half); Twin(half); } else foreach (string d in new[] { "world", "scripts" }) { Directory.CreateDirectory(Path.Combine(half, d)); foreach (string q in Directory.EnumerateDirectories(Path.Combine(from, d), "*", SearchOption.AllDirectories)) Directory.CreateDirectory(Path.Combine(half, q.Substring(cut))); }
@@ -107,15 +119,15 @@ namespace AtlasVI
                     if (!stop)
                     {
                         Say("Finishing " + name + "...", 0, 0); var there = new DirectoryInfo(half).EnumerateFiles("*", SearchOption.AllDirectories).ToList(); if (ground == null && (there.Count != files.Count || there.Sum(f => f.Length) != all)) throw new IOException("not everything was copied");
-                        if (ground == null) File.WriteAllBytes(Path.Combine(half, "tiles.bin"), new byte[0]); string h = Path.Combine(half, @"world\heights.txt"); string was = File.ReadAllText(h), now = kind.Land ? was : Settings(was, size); if (now != was) File.WriteAllText(h, now, new UTF8Encoding(false)); Directory.CreateDirectory(Path.Combine(half, "work")); File.WriteAllText(Path.Combine(half, "map.ini"), kind.Land ? LandIni() : ground != null ? GroundIni() : Ini(), new UTF8Encoding(false)); Map m = Map.Read(half); if (!m.Good) throw new InvalidDataException(m.Wrong);
-                        for (int i = 0; ; ++i) try { Directory.Move(half, to); break; } catch (IOException) { if (i > 20 || Directory.Exists(to)) throw; Thread.Sleep(250); } Folder = to; good = true; end = name + " is ready! Press Open and start building.";
+                        if (ground == null) File.WriteAllBytes(Path.Combine(half, "tiles.bin"), new byte[0]); string h = Path.Combine(half, @"world\heights.txt"); string was = File.ReadAllText(h), now = kind.Land ? was : Settings(was, size); if (now != was) File.WriteAllText(h, now, new UTF8Encoding(false)); Directory.CreateDirectory(Path.Combine(half, "work")); File.WriteAllText(Path.Combine(half, "map.ini"), kind.Land ? LandIni() : ground != null ? GroundIni() : Ini(), new UTF8Encoding(false)); if (Want != null && ground != null) { string why = Shape(half); if (why.Length > 0) throw new InvalidDataException(why); } Map m = Map.Read(half); if (!m.Good) throw new InvalidDataException(m.Wrong);
+                        for (int i = 0; ; ++i) try { Directory.Move(half, to); break; } catch (IOException) { if (i > 20 || Directory.Exists(to)) throw; Thread.Sleep(250); } Folder = to; good = true; string not = Want != null && ground != null ? Raise(to) : ""; end = not.Length == 0 ? name + " is ready! Press Open and start building." : name + not + " Open it and press Build in the editor.";
                     }
                 }
             }
             catch (Exception e) { end = "It did not work: " + e.Message; }
             if (!good) { if (stop) end = "Stopped. No map was made."; if (half.Length > 0) Away(half); } Finish(good, end);
         }
-        public override void Stop() { stop = true; Say("Stopping...", 0, 0); }
+        public override void Stop() { stop = true; Say("Stopping...", 0, 0); if (First != null) First.Stop(); Halt(); }
     }
     public sealed class Trash : Job // "Delete this map": its folder goes to the Recycle Bin, where one can get it back. Only a folder in which nothing lies but what AtlasVI made itself
     {

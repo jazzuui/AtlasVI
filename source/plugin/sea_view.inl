@@ -1,6 +1,6 @@
 // sea_view.inl: the Sea page: calm water, colours and waves are painted on the sea with a brush, and wiped off again.
 // What the brush leaves behind are the places of sea.inl: many round ones that lie over each other. Nobody sees them as such, and the builder makes one water of them.
-enum SeaTool { SeaCalm, SeaColour, SeaWaves, SeaAway, SeaTools }; constexpr const char* kSeaTool[SeaTools] = {"Calm water", "Wave color", "Waves", "As it was"};
+enum SeaTool { SeaCalm, SeaColour, SeaWaves, SeaLake, SeaAway, SeaTools }; constexpr const char* kSeaTool[SeaTools] = {"Calm water", "Wave color", "Waves", "Lake", "As it was"}; void lake_press(float x, float y); void lake_slider(int id, float t); float lake_slides(int id);
 constexpr struct { const char* name; int c[3]; } kSeaColour[] = {{"Turquoise", {33, 189, 179}}, {"Emerald", {28, 140, 92}}, {"Bright blue", {38, 128, 224}}, {"Deep blue", {14, 40, 104}}, {"Violet", {122, 84, 190}}, {"Rose", {232, 118, 160}}, {"Gold", {226, 170, 70}}, {"Black", {10, 14, 18}}}; constexpr int SeaColours = static_cast<int>(std::size(kSeaColour));
 struct { bool on = false; int tool = SeaCalm, colour = 0, wipe = 0; float r[SeaKinds + 1] = {200, 100, 300, 150}, soft[SeaKinds + 1] = {.5f, .5f, .5f, 0}, strength[SeaKinds + 1] = {1, 1, .8f, 1}, last[2]{}; int beach = 0; bool full = false, view = false; double at = 0; } W; // wipe: 0 all of it, else one kind + 1; view: the overlay
 constexpr size_t kSeaPlaces = 500; // the builder takes no more
@@ -10,9 +10,9 @@ void sea_done() { if (g_stroke_sea) end_stroke(); }
 float sea_size(float t, int kind) { const float r = kSeaLeast[kind] * std::pow(kSeaMost / kSeaLeast[kind], t); return r < 100 ? std::round(r) : std::round(r / 5) * 5; }
 void sea_slider(int id, float t) // 0 size, 1 strength, 2 soft edge
 {
-    const int k = sea_kind(); if (id == 0) W.r[k] = sea_size(t, k); else if (k == SeaKinds) return; else if (id == 1) W.strength[k] = std::max(k == Waves_ ? 0.f : .05f, std::round(t * 20) / 20); else W.soft[k] = t; settings_changed();
+    if (W.tool == SeaLake) { lake_slider(id, t); return; } const int k = sea_kind(); if (id == 0) W.r[k] = sea_size(t, k); else if (k == SeaKinds) return; else if (id == 1) W.strength[k] = std::max(k == Waves_ ? 0.f : .05f, std::round(t * 20) / 20); else W.soft[k] = t; settings_changed();
 }
-float sea_slides(int id) { const int k = sea_kind(); return id == 0 ? std::log(W.r[k] / kSeaLeast[k]) / std::log(kSeaMost / kSeaLeast[k]) : id == 1 ? W.strength[k] : W.soft[k]; }
+float sea_slides(int id) { if (W.tool == SeaLake) return lake_slides(id); const int k = sea_kind(); return id == 0 ? std::log(W.r[k] / kSeaLeast[k]) / std::log(kSeaMost / kSeaLeast[k]) : id == 1 ? W.strength[k] : W.soft[k]; }
 void sea_colour(int i) { W.colour = i; }
 void sea_beach(int i) { W.beach = i; }
 bool sea_same(const Water& a, const Water& b) { return a.kind == b.kind && a.r == b.r && a.soft == b.soft && a.strength == b.strength && a.beach == b.beach && (a.kind != Colour_ || std::memcmp(a.col, b.col, sizeof a.col) == 0); }
@@ -36,7 +36,7 @@ void wipe_sea(float x, float y, float r) // takes the paint away under the brush
 }
 void sea_press(float x, float y, bool first) // held down: along the mouse's way, as close together as the brush needs
 {
-    const float r = W.r[sea_kind()], gap = r * (W.tool == SeaAway ? .3f : .5f); if (first) { sea_done(); W.full = false; } else if (std::hypot(x - W.last[0], y - W.last[1]) < gap) return;
+    if (W.tool == SeaLake) { if (first) lake_press(x, y); return; } const float r = W.r[sea_kind()], gap = r * (W.tool == SeaAway ? .3f : .5f); if (first) { sea_done(); W.full = false; } else if (std::hypot(x - W.last[0], y - W.last[1]) < gap) return;
     const auto one = [&](float a, float b) { if (W.tool == SeaAway) wipe_sea(a, b, r); else lay_sea(a, b); }; if (first) { one(x, y); W.last[0] = x; W.last[1] = y; return; }
     const float dx = x - W.last[0], dy = y - W.last[1], l = std::hypot(dx, dy); const int n = std::min(static_cast<int>(l / gap), 60); for (int i = 1; i <= n; ++i) one(W.last[0] + dx / l * gap * static_cast<float>(i), W.last[1] + dy / l * gap * static_cast<float>(i)); W.last[0] += dx / l * gap * static_cast<float>(n); W.last[1] += dy / l * gap * static_cast<float>(n);
 }

@@ -16,7 +16,7 @@ static uint32_t fake_kind(void*, uint32_t h) { return files[h & 0xFFFF].kind; }
 static uint64_t fake_number(void*, uint32_t h) { return files[h & 0xFFFF].number; }
 static uint64_t fake_loose_number(void*, uint32_t) { return 0xABCDEF; }
 static uint32_t fake_loose_short(void*, uint32_t) { return 0x5A5A; }
-static const char* fake_loose_name(void*, uint32_t h, char* t, uint32_t size, uint32_t) { strcpy_s(t, size, loose[h]); return t; }
+static const char* fake_loose_name(void*, uint32_t h, char* t, uint32_t size, uint32_t) { strcpy_s(t, size, loose[h & 0xFFFF]); return t; } // like the game: the low 16 bits of a file's number
 
 static SolidRow pack_rows[] = {{{0, 1, 2}, {3, 4, 5}, 1}, {{0, 1, 2}, {3, 4, 5}, 1}, {{0, 1, 2}, {3, 4, 5}, 1}, {{10, 11, 12}, {13, 14, 15}, 77}, {{0, 1, 2}, {3, 4, 5}, 1}};
 static const void* fake_row(void*, uint64_t, uint32_t h) { return (h & 0xFFFF) < 5 ? &pack_rows[h & 0xFFFF] : nullptr; }
@@ -26,7 +26,7 @@ static std::vector<Told> told;
 static void fake_note(uint32_t file, uint32_t handle, void* reader) { told.push_back({file, handle, reader}); }
 static uint32_t places[64];
 static uint32_t* fake_where(uint32_t* out, uint32_t file) { *out = places[file & 63]; return out; }
-static uint32_t fake_loose_kind(void*, uint32_t h) { return h == 1 ? 0x06 : 0x05; }
+static uint32_t fake_loose_kind(void*, uint32_t h) { return (h & 0xFFFF) == 1 ? 0x06 : 0x05; }
 // the game's map: which names have a file, and what a square does when it is told its name or wanted
 static std::vector<uint64_t> signed_in;
 static bool fake_square_name(void* square, uint64_t name)
@@ -43,6 +43,27 @@ static uint64_t fake_square_want(void* square, bool want, uint32_t who)
     if (want && (q->file & kNoFile) != kNoFile)
         q->more[0] += who;
     return 0x1122334455667788;
+}
+// does what the game does when a square asks for its file: nothing while it is here, "not yet" while it is still being read, and the places of the layers only when it knows none
+static const std::vector<uint32_t>* square_file = nullptr; // the names of the layers in the file that is in memory; none: still being read
+static uint64_t fake_square_come(void* square, const void* layers)
+{
+    auto* const q = static_cast<Square*>(square);
+    const auto& want = *static_cast<const std::vector<uint32_t>*>(layers);
+    if (q->here)
+        return 0;
+    if (!square_file)
+        return 1;
+    q->models = reinterpret_cast<uintptr_t>(square_file);
+    if (!q->known) {
+        q->known = static_cast<uint32_t>(square_file->size());
+        for (size_t i = 0; i < want.size(); ++i) {
+            const auto at = std::find(square_file->begin(), square_file->end(), want[i]);
+            q->place[i] = at == square_file->end() ? -1 : static_cast<int32_t>(at - square_file->begin());
+        }
+    }
+    q->here = 1;
+    return 0;
 }
 static void VISE_CALL no_log(void*, vise_log_level_t, vise_str_view_t) {}
 static vise_host_api_v1 quiet{};
@@ -88,16 +109,22 @@ void own_pictures()
 // A little game for the live exchange: two lists (0 near, 1 far) on one type list, models 0 and 1 in them, a solid; whatever nothing holds leaves memory when asked to.
 namespace swap_test {
 using G = atlasvi::SwapGame;
-struct Thing { uint32_t kind; uint64_t number; uint32_t brief; std::vector<uint32_t> holds; bool in = true, stuck = false; float reach = 1e4f; uint32_t raw = 1; float middle[3]{}; uint32_t size[3]{}; };
+struct Thing { uint32_t kind; uint64_t number; uint32_t brief; std::vector<uint32_t> holds; bool in = true, stuck = false, far_ = false, drawn = false; /* far trees: drawn as soon as no near list is there */ int late = 0, off = 0, stamp = 0; bool seen = true; /* a list: for how many pictures it stays on the stage when it is wanted no more; since how many nobody wants it; the game's stamp "used until", which it gets anew in every picture as long as anybody sees it, but only when it is off the stage */ float reach = 1e4f; uint32_t raw = 1; float middle[3]{}; uint32_t size[3]{}; };
 uint32_t left = 1000; uint32_t room_left() { return left; }
-std::vector<Thing> all; uint32_t raws = 100; bool refuse = false; int loads = 0;
+std::vector<Thing> all; uint32_t raws = 100; bool refuse = false, drawing = false, by_the_book = false /* the game's own rule: what is stamped does not go */, stopped = false; /* a list went while the helpers still drew: the game stops */ int loads = 0, slow = 0; /* pictures for which they take too long */
 bool held(uint32_t i) { for (const Thing& t : all) if (t.in) for (const uint32_t h : t.holds) if (h == i) return true; return false; }
 uint32_t slot(uint32_t kind, uint64_t number, uint32_t) { for (uint32_t i = 0; i < all.size(); ++i) if (all[i].kind == kind && all[i].number == number) return i; return G::kNone; }
 uint32_t announce(const char* path) { return refuse || !std::strstr(path, "C:\\new\\") ? G::kNone : ++raws; }
 bool in_memory(uint32_t, uint32_t s) { return all[s].in; }
-bool on_stage(uint32_t, uint32_t s) { return all[s].reach > 0; }
+bool on_stage(uint32_t, uint32_t s) { return all[s].reach > 0 || all[s].off < all[s].late; }
 float reach(uint32_t, uint32_t s, const float* set) { const float was = all[s].reach; if (set) all[s].reach = *set; return was; }
-void drop(uint32_t, uint32_t s) { if (!all[s].stuck && !held(s)) all[s].in = false; }
+atlasvi::Leavers leavers; uint32_t moment_of(uint32_t kind) { return kind == 0x49 ? 7u : kind == 0x4A ? 6u : kind == 6 ? 14u : 0u; } // as the game has them
+void drop(uint32_t kind, uint32_t s) { leavers.add(moment_of(kind), kind, s); }
+bool used(uint32_t kind, uint32_t s) { return !all[s].in || all[s].stuck || held(s) || ((kind != 0x49 || by_the_book) && (all[s].drawn || all[s].stamp > 0)); }
+bool wanted(uint32_t kind, uint32_t s) { return kind == 0x49 ? on_stage(kind, s) : kind == 6 && all[s].reach > 0; }
+bool take(uint32_t kind, uint32_t s) { if (all[s].in && !used(kind, s)) { all[s].in = false; stopped |= drawing; } return !all[s].in; }
+bool quiet() { if (slow > 0) return --slow, false; drawing = false; return true; } // the wait
+constexpr atlasvi::LeaverGame leaver_game{&used, &wanted, &take, &quiet};
 bool put(uint32_t, uint32_t s, uint32_t raw) { all[s].raw = raw; return true; }
 void box(uint32_t, uint32_t s, const float* m, const uint32_t* n) { std::copy_n(m, 3, all[s].middle); std::copy_n(n, 3, all[s].size); }
 int users(uint32_t, uint32_t which, uint32_t* out, int room) { int n = 0; for (uint32_t i = 0; i < all.size() && n < room; ++i) if (all[i].kind == 0x49 && all[i].in && std::find(all[i].holds.begin(), all[i].holds.end(), which) != all[i].holds.end()) out[n++] = i; return n; }
@@ -115,9 +142,12 @@ std::string copying; bool copies(atlasvi::Copies what, const uint32_t* s, size_t
 }
 int spare = 0; bool time_left() { return spare > 0 && spare-- > 0; }
 constexpr G game{&slot, &announce, &in_memory, &on_stage, &reach, &drop, &put, &box, &users, &room_left, &sign, &paint, &beach, &squares, &time_left, &copies};
-void live() { for (uint32_t i = 0; i < all.size(); ++i) if ((all[i].kind == 0x49 || all[i].kind == 6) && all[i].reach > 0 && !all[i].in) { all[i].in = true; ++loads; for (const uint32_t h : all[i].holds) all[h].in = true; } } // the game brings what is wanted
-void fresh() { all = {{0x4A, 0x10, 1, {}}, {2, 0x20, 2, {}}, {2, 0x21, 3, {}}, {0x49, 0x30, 4, {0, 1}}, {0x49, 0x31, 5, {0, 2}}, {6, 0x40, 6, {}}, {0x49, 0x32, 7, {}}}; raws = 100; refuse = full = blind = false; loads = painted = listed = 0; beach_file.clear(); copying.clear(); }
-int run(atlasvi::LiveSwap& s) { for (int i = 1; i < 3000; ++i) { live(); if (s.step(game)) return i; } return 0; }
+void live() { drawing = true; for (Thing& t : all) if (t.kind == 0x49) { if (t.reach > 0) t.off = t.stamp = 0; else if (++t.off > std::max(1, t.late) && t.in && t.seen) t.stamp = 3; /* not in its first picture off the stage */ else if (t.stamp) --t.stamp; } for (uint32_t i = 0; i < all.size(); ++i) if (all[i].far_) all[i].drawn = all[i].in && !held(i); for (uint32_t i = 0; i < all.size(); ++i) if ((all[i].kind == 0x49 || all[i].kind == 6) && all[i].reach > 0 && !all[i].in) { all[i].in = true; ++loads; for (const uint32_t h : all[i].holds) all[h].in = true; } } // the game brings what is wanted
+void fresh() { all = {{0x4A, 0x10, 1, {}}, {2, 0x20, 2, {}}, {2, 0x21, 3, {}}, {0x49, 0x30, 4, {0, 1}}, {0x49, 0x31, 5, {0, 2}}, {6, 0x40, 6, {}}, {0x49, 0x32, 7, {}}}; raws = 100; refuse = full = blind = by_the_book = false; loads = painted = listed = 0; beach_file.clear(); copying.clear(); }
+int run(atlasvi::LiveSwap& s) // frame by frame: the picture is drawn, the game reads the marks and takes models out, our step, then the moments of the solids, the type lists and the lists
+{
+    for (int i = 1; i < 3000; ++i) { live(); leavers.look(leaver_game); (void)leavers.come(0, leaver_game); const bool done = s.step(game); for (const uint32_t m : {14u, 6u, 7u}) (void)leavers.come(m, leaver_game); if (done) { CHECK(!stopped); stopped = false; return i; } } return 0;
+}
 }
 // VISE's "call a native" as the Loader meets it for a native it has hooked itself: the detour is called from in here, with the call in the game's own form
 static int fake_native_calls = 0;
@@ -322,6 +352,14 @@ int main()
         CHECK(parse(lines, std::strlen(lines), a1, b1, sb, pb, c1, nullptr, nullptr, nullptr, nullptr, &exact) == 2);
         CHECK(c1.size() == 3 && c1[0] == 4 && c1[1] == 7 && c1[2] == 9 && exact.size() == 2 && exact[0].number == 4 && exact[0].pictures.empty() && exact[1].pictures.size() == 2 && exact[1].pictures[1] == 0xc);
         CHECK(parse(lines, std::strlen(lines), a1, b1, sb, pb, c1) == 5);
+        { // long lines: up to 2,047 characters are read since 1.2.2 (255 before); a real road of AtlasVI names 40 pictures in one line
+            const auto v_line = [](int pictures, char file) { std::string s = "V 00000000000000a"; s += file; char t[24]; for (int i = 1; i <= pictures; ++i) { std::snprintf(t, sizeof t, " %016x", i); s += t; } return s + "\n"; };
+            std::vector<uint64_t> a2, b2, c2; std::vector<SolidBox> sb2; std::vector<PlacementBox> pb2; std::vector<Pictured::Exact> e2;
+            const std::string forty = v_line(40, 'a'), most = v_line(119, 'b'), over = v_line(120, 'c');
+            CHECK(forty.size() == 699 && parse(forty.data(), forty.size(), a2, b2, sb2, pb2, c2, nullptr, nullptr, nullptr, nullptr, &e2) == 0 && e2.size() == 1 && e2[0].pictures.size() == 40 && e2[0].pictures[39] == 40);
+            CHECK(most.size() == 2042 && parse(most.data(), most.size(), a2, b2, sb2, pb2, c2, nullptr, nullptr, nullptr, nullptr, &e2) == 0 && e2.size() == 2 && e2[1].pictures.size() == 119);
+            CHECK(over.size() == 2059 && parse(over.data(), over.size(), a2, b2, sb2, pb2, c2, nullptr, nullptr, nullptr, nullptr, &e2) == 1 && e2.size() == 2);
+        }
         auto q = std::make_unique<Plugin>();
         q->pictured.numbers = {4, 7, 9};
         q->pictured.exact = exact;
@@ -495,6 +533,24 @@ int main()
     places[5] = 0x50009; // it moved into a pack: that counts
     CHECK(where_for_pictures(&where, 0x7000005) == &where && where == 0x50009);
     CHECK(g_asked == 2);
+    { // a loose file of a further set (more_files.inl) is a loose file of ours as well
+        static uint64_t further_reader = 0x77; // its table is a copy of its own, not the game's
+        more::g_sets[0] = {reinterpret_cast<uint8_t*>(&further_reader), 12004, 0};
+        more::g_set_count = 1;
+        const size_t before = told.size();
+        const uint32_t noted = g_noted, asked = g_asked;
+        on_note(0xA700000A, 12004u << 16 | 0, &further_reader); // file 0 of that set carries the number and is of the same kind: the pack's copy stands in for it
+        CHECK(told.size() == before + 1 && told.back().file == 0xA700000A && told.back().handle == 0x30004 && told.back().reader == &pack && g_noted == noted + 1);
+        on_note(0x700000B, 12003u << 16 | 0, &other_reader);    // neither the game's loose reader nor one of ours: as it comes
+        CHECK(told.size() == before + 2 && told.back().handle == 12003u << 16 && told.back().reader == &other_reader && g_noted == noted + 1);
+        places[10] = 12004u << 16 | 0;
+        CHECK(where_for_pictures(&where, 0x700000A) == &where && where == 0x30004 && g_asked == asked + 1);
+        places[10] = 12003u << 16 | 0; // a set that is not ours
+        CHECK(where_for_pictures(&where, 0x700000A) == &where && where == 12003u << 16 && g_asked == asked + 1);
+        more::g_set_count = 0;
+        places[10] = 12004u << 16 | 0; // and without the set nothing of it is left
+        CHECK(where_for_pictures(&where, 0x700000A) == &where && where == 12004u << 16);
+    }
     { // many files: every one is found again, no other one is
         Pictured many;
         for (uint64_t i = 1; i <= 5000; ++i)
@@ -580,6 +636,41 @@ int main()
         CHECK(!more_room(nullptr, nullptr));
         delete r;
     }
+    // a square of the map looks up where its layers stand each time its file comes: another map in the running game brings a file with fewer layers
+    {
+        const std::vector<uint32_t> layers{10, 20, 30, 40, 50}, old_map{10, 20, 30, 40, 50}, new_map{10, 20, 40, 50}, more{5, 10, 20, 30, 40, 50}, none{};
+        const auto right = [&](const Square& q, const std::vector<uint32_t>& f) { // every layer the file has is found, and no place lies beyond its end
+            for (size_t i = 0; i < layers.size(); ++i) {
+                const bool there = std::find(f.begin(), f.end(), layers[i]) != f.end();
+                if (there ? q.place[i] < 0 || q.place[i] >= static_cast<int32_t>(f.size()) || f[q.place[i]] != layers[i] : q.place[i] != -1)
+                    return false;
+            }
+            return true;
+        };
+        for (const bool cure : {false, true}) {
+            g_square_come = &fake_square_come;
+            const SquareCome come = cure ? &on_square_come : &fake_square_come;
+            Square q{};
+            square_file = nullptr;
+            CHECK(come(&q, &layers) == 1 && !q.here); // still being read
+            square_file = &old_map;
+            CHECK(come(&q, &layers) == 0 && q.here && q.known == 5 && right(q, old_map));
+            square_file = &new_map; // exchanged while the old one is still in use: it stays as it is until the square lets go of it
+            CHECK(come(&q, &layers) == 0 && q.known == 5 && q.models == reinterpret_cast<uintptr_t>(&old_map) && right(q, old_map));
+            q.here = 0; // let go, and wanted again
+            square_file = nullptr;
+            CHECK(come(&q, &layers) == 1);
+            square_file = &new_map;
+            CHECK(come(&q, &layers) == 0 && q.here && q.models == reinterpret_cast<uintptr_t>(&new_map));
+            CHECK(right(q, new_map) == cure); // the game alone keeps the old places: the last one lies beyond the end of the new list
+            CHECK(cure || q.place[4] == 4);
+            for (const auto* f : {&more, &old_map, &none, &new_map}) {
+                q.here = 0;
+                square_file = f;
+                CHECK(come(&q, &layers) == 0 && (!cure || right(q, *f)));
+            }
+        }
+    }
     // a square of the map that found no file looks again when it is wanted
     {
         g_square_name = &fake_square_name;
@@ -640,6 +731,15 @@ int main()
         game[1] = 1.0f; // the game sets it again
         CHECK(hold(held, base, tell, nullptr) == 1 && game[1] == 2.5f && said == 2);
     }
+    { // files leave in the game's own moment for them
+        using namespace swap_test; using atlasvi::Leavers; fresh(); Leavers l;
+        l.add(0, 2, 1); l.add(0, 2, 1); l.add(7, 0x49, 3); CHECK(l.any(0) && l.any(7) && !l.any(6) && !l.any(99)); all[1].drawn = true; all[3].reach = -1;
+        CHECK(l.come(0, leaver_game) == 0 && all[1].in && !l.any(0)); /* nobody looked at the marks: it stays, and is forgotten */ l.add(0, 2, 1); l.look(leaver_game); all[1].drawn = false; /* the game wipes the marks */ CHECK(l.come(0, leaver_game) == 0 && all[1].in);
+        CHECK(l.come(6, leaver_game) == 0 && l.any(7) && l.come(7, leaver_game) == 1 && !all[3].in && !l.any(7)); l.add(0, 2, 1); l.look(leaver_game); CHECK(l.come(0, leaver_game) == 1 && !all[1].in); // its list has gone, and it was not drawn any more
+        all[4].reach = 1; l.add(7, 0x49, 4); CHECK(l.come(7, leaver_game) == 0 && all[4].in); l.add(77, 2, 2); CHECK(!l.any(77) && l.come(77, leaver_game) == 0); // wanted again; no such moment
+        fresh(); all[4].reach = -1; slow = 2; l.add(7, 0x49, 4); for (int i = 0; i < 3; ++i) { CHECK(l.any(7) && all[4].in); (void)l.come(7, leaver_game); } CHECK(!l.any(7) && !all[4].in); // a PC that takes three pictures' time for one: it waits its turn, and is not forgotten
+        for (const bool turned : {false, true}) { fresh(); all.push_back({0x49, 0x33, 8, {4}}); all.push_back({0x49, 0x34, 9, {7}}); for (const uint32_t s : {4u, 7u, 8u}) all[s].reach = -1; for (const uint32_t s : turned ? std::vector<uint32_t>{8, 7, 4} : std::vector<uint32_t>{4, 7, 8}) l.add(7, 0x49, s); CHECK(l.come(7, leaver_game) == 3 && !all[4].in && !all[7].in && !all[8].in); } // three generations in one moment, in whatever order
+    }
     { // a few files are exchanged in the running world
         using namespace swap_test;
         atlasvi::LiveSwap s;
@@ -656,6 +756,12 @@ int main()
         CHECK(all[5].middle[0] == 64 && all[5].size[0] == (65u | 65u << 11 | 11u << 22) && all[5].reach > 1e4f);
         fresh(); all.push_back({0x49, 0x33, 8, {4}}); all.push_back({0x49, 0x34, 9, {7}}); // a list that names the far one as its parent, and one that names that: they step aside with it
         CHECK(s.begin("C:\\new", "N 02 21 3 a.zdr\nS 31 5\n") && run(s) > 0 && s.news().left == 0 && s.news().stayed == 0 && s.news().lists == 3 && s.news().held.empty() && loads == 3 && all[2].raw == 101 && all[7].in && all[8].in && all[8].reach == 1e4f && all[3].reach == 1e4f);
+        for (const bool turned : {false, true}) { fresh(); all.push_back({0x49, 0x33, 8, {4, 4}}); all[4].far_ = true; // near trees and their far twins: the twins show when the near ones are gone, and then they don't leave. In whatever order the builder names them
+            CHECK(s.begin("C:\\new", turned ? "N 49 33 8 near.zmap\nN 49 31 5 far.zmap\n" : "N 49 31 5 far.zmap\nN 49 33 8 near.zmap\n") && run(s) > 0 && s.news().stayed == 0 && s.news().left == 0 && s.news().lists == 2 && loads == 2 && all[4].in && all[7].in && all[4].raw != 1 && all[7].raw != 1); }
+        for (const int near_ : {0, 1, 2, 5}) for (const int far__ : {0, 1, 3, 9}) { fresh(); all.push_back({0x49, 0x33, 8, {4, 4}}); all[4].far_ = true; all[7].late = near_; all[4].late = far__; // they leave the stage in different pictures: who is first gets the game's stamp, which stays as long as anybody sees it. They go together all the same, as soon as the last one is off the stage
+            CHECK(s.begin("C:\\new", "N 49 33 8 near.zmap\nN 49 31 5 far.zmap\n")); const int t = run(s); CHECK(t > 0 && t < 80 && s.news().stayed == 0 && s.news().left == 0 && all[4].raw != 1 && all[7].raw != 1); }
+        { fresh(); all.push_back({0x49, 0x33, 8, {4, 4}}); all[4].far_ = true; all[4].late = 3; by_the_book = true; const int t = (s.begin("C:\\new", "N 49 33 8 near.zmap\nN 49 31 5 far.zmap\n"), run(s)); CHECK(t > 90 && t < 220 && s.news().stayed > 0); by_the_book = false; } // by the game's own rule they would stay; and there is an end to the waiting
+        { fresh(); all.push_back({0x49, 0x33, 8, {}}); all[7].stuck = true; const int t = (s.begin("C:\\new", "N 49 33 8 near.zmap\nN 49 31 5 far.zmap\n"), run(s)); CHECK(t > 90 && t < 220 && s.news().stayed == 1 && s.news().left == 1 && all[4].raw != 1 && all[4].in); } // one that something holds: the others go, and nobody waits ten seconds for it
         fresh(); all[1].stuck = true; // something else holds the model: it is told, and the map stands again all the same
         CHECK(s.begin("C:\\new", "N 02 20 2 a.zdr\nS 30 4\n") && run(s) > 0 && s.news().left == 1 && s.news().held == "a.zdr" && !s.news().error[0] && all[1].raw == 101 && all[3].in && all[3].reach == 1e4f);
         fresh(); // a file the game does not know, one that cannot be opened, a box without its file: nothing was touched
@@ -698,8 +804,8 @@ int main()
             fresh(); CHECK(s.begin("C:\\new", "N 02 20 2 a.zdr\nS 30 4\n") && run(s) > 0 && copying.empty());
             sea(); CHECK(s.begin("C:\\new", "N 05 51 2 b.ztd\n")); while (s.at() != atlasvi::LiveSwap::At::coming) (void)s.step(game); s.give_back(game); s.fail("x"); CHECK(copying == "bo"); // a fault in the middle: the game's mark goes back
             sea(); { std::string many; for (int i = 0; i < 40; ++i) many += "N 02 20 2 a.zdr\n"; spare = 32; CHECK(s.begin("C:\\new", many) && !s.step(game) && s.at() == atlasvi::LiveSwap::At::leaving && raws == 140); (void)run(s); sea(); spare = 0; CHECK(s.begin("C:\\new", many) && !s.step(game) && s.at() == atlasvi::LiveSwap::At::opening && raws == 108); (void)run(s); } // as many as the frame has time for, eight at least
-            // a type list something holds on to: a second without one more going is enough, not five
-            fresh(); all.push_back({0x4A, 0x60, 6, {}}); all.back().stuck = true; CHECK(s.begin("C:\\new", "N 4A 60 6 t.ztyp\n")); { const int t = run(s); CHECK(t > 60 && t < 130 && s.news().left == 1); }
+            // a type list something holds on to: ten frames without one more going are enough
+            fresh(); all.push_back({0x4A, 0x60, 6, {}}); all.back().stuck = true; CHECK(s.begin("C:\\new", "N 4A 60 6 t.ztyp\n")); { const int t = run(s); CHECK(t > 40 && t < 60 && s.news().left == 1); }
             sea(); full = true; CHECK(s.begin("C:\\new", "N 05 52 3 c.ztd\n") && run(s) > 0 && s.news().left == 1 && s.news().fresh == 0 && listed == 0); // no place for a new name: told
             sea(); blind = true; CHECK(s.begin("C:\\new", "N 05 50 1 a.ztd\nL waves.bin\n") && run(s) > 0 && s.news().left == 2 && s.news().held == "a.ztd" && s.news().painted == 0);
             sea(); CHECK(!s.begin("C:\\new", "N 05 50 1 a.ztd\nL ..\\waves.bin\n") && !s.begin("C:\\new", "N 05 50 1 a.ztd\nL\n") && !s.begin("C:\\new", "L waves.bin\n") && !s.busy());
@@ -728,10 +834,16 @@ int main()
         CHECK(parse(lines.data(), lines.size(), a1, a2, b1, b2, a3) == 8); // nobody asks for it
         std::vector<uint64_t> others = {5, 0x8EC3FF62D1D792B0, 9};
         leave_old_lists(others);
-        CHECK(std::is_sorted(others.begin(), others.end()) && others.size() == std::size(atlasvi::kOldScenes) + std::size(atlasvi::kOldEffects) + 2 && std::binary_search(others.begin(), others.end(), uint64_t{0x052EDB46D13E810F}));
+        CHECK(std::is_sorted(others.begin(), others.end()) && others.size() == std::size(atlasvi::kOldScenes) + std::size(atlasvi::kOldEffects) + std::size(atlasvi::kOldDances) + 2 && std::binary_search(others.begin(), others.end(), uint64_t{0x052EDB46D13E810F}));
+        CHECK(std::size(atlasvi::kOldDances) == 43 && std::is_sorted(std::begin(atlasvi::kOldDances), std::end(atlasvi::kOldDances)) && std::binary_search(others.begin(), others.end(), uint64_t{0x00E598E4CF974F24})); // the list with the dance volume of the first music spot
         std::vector<uint64_t> places_{0xFFFFFFFFFFFFFFF0, atlasvi::kOldPlaces[5], 3};
         leave_old_places(places_);
-        CHECK(std::is_sorted(places_.begin(), places_.end()) && places_.size() == std::size(atlasvi::kOldPlaces) + std::size(atlasvi::kOldFarPlaces) + std::size(atlasvi::kOldBlockers) + 2 && std::size(atlasvi::kOldPlaces) == 129 && std::size(atlasvi::kOldFarPlaces) == 20 && std::size(atlasvi::kOldBlockers) == 744 && std::binary_search(places_.begin(), places_.end(), atlasvi::kOldBlockers[743]) && std::binary_search(places_.begin(), places_.end(), atlasvi::kOldFarPlaces[7]) && places_.front() == 3 && std::binary_search(places_.begin(), places_.end(), atlasvi::kOldPlaces[128]));
+        CHECK(std::is_sorted(places_.begin(), places_.end()) && places_.size() == std::size(atlasvi::kOldPlaces) + std::size(atlasvi::kOldLand) + std::size(atlasvi::kOldBlockers) + 2 && std::size(atlasvi::kOldPlaces) == 129 && std::size(atlasvi::kOldBlockers) == 744);
+        CHECK(std::binary_search(places_.begin(), places_.end(), atlasvi::kOldBlockers[743]) && std::binary_search(places_.begin(), places_.end(), uint64_t{0x1BFE48E8822FBBC0}) && std::binary_search(places_.begin(), places_.end(), uint64_t{0x03B673F278F256C1})); // the old airport's ground from afar, and that of the islets beside it
+        CHECK(std::is_sorted(std::begin(atlasvi::kOldLand), std::end(atlasvi::kOldLand)) && std::is_sorted(std::begin(atlasvi::kOldLandSolids), std::end(atlasvi::kOldLandSolids)));
+        std::vector<uint64_t> solids_{0xFFFFFFFFFFFFFFF0, atlasvi::kOldLandSolids[7], 3};
+        leave_old_solids(solids_);
+        CHECK(std::is_sorted(solids_.begin(), solids_.end()) && solids_.size() == std::size(atlasvi::kOldLandSolids) + 2 && std::binary_search(solids_.begin(), solids_.end(), uint64_t{0x07F6C1A170D420CE}));
     }
     {
         Allowed a;
@@ -1046,10 +1158,12 @@ int main()
         SetEnvironmentVariableW(L"ATLASVI_LOADER_LIST", L"E:\\other.txt"); CHECK(setting("list", out, 1024, true) == 12 && !std::wcscmp(out, L"E:\\other.txt")); SetEnvironmentVariableW(L"ATLASVI_LOADER_LIST", nullptr); DeleteFileW(file.c_str());
     }
     { // the old land's own sounds: the list of its sound areas, and how a frame goes through it
-        const size_t n = std::size(sounds::kAreas); CHECK(n > 10000 && n < 12000); bool rising = true; for (size_t i = 1; i < n; ++i) rising = rising && sounds::kAreas[i - 1] < sounds::kAreas[i]; CHECK(rising);
+        const size_t n = std::size(sounds::kAreas); CHECK(n == 11351); bool rising = true; for (size_t i = 1; i < n; ++i) rising = rising && sounds::kAreas[i - 1] < sounds::kAreas[i]; CHECK(rising); // every area of the game's own index but the two below (up to 1.2.0: 10,985, the list missed 366)
         CHECK(std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0xED035B3Au) && std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0x0F99B857u)); // one the game's own scripts switch, and the strip along a road where a motor was heard
-        CHECK(!std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0xDFCFD657u)); // as big as the world: stays
+        CHECK(!std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0xDFCFD657u) && !std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), 0x7A245FC9u)); // as big as the world: they stay
+        for (const uint32_t missed : {0x7F07C302u, 0x5BC8FF28u, 0x7195CFD2u}) CHECK(std::binary_search(std::begin(sounds::kAreas), std::end(sounds::kAreas), missed)); // three of the 366 the list missed up to 1.2.0: the areas of an old venue that played its music on a bare map
         CHECK(sounds::step(0, 300, 1000) == 300 && sounds::step(900, 300, 1000) == 1000 && sounds::step(1000, 300, 1000) == 1000 && sounds::step(5, 0, 10) == 5);
+        CHECK(sounds::hold_shores(true, false, true) && !sounds::hold_shores(false, false, true) && !sounds::hold_shores(true, true, true) && !sounds::hold_shores(true, false, false)); // the old land's shore lines: held back only on a bare map, not when the old sounds are kept, and never a part that has no list
         sounds::read(L"on"); CHECK(sounds::g_keep); sounds::read(L""); CHECK(!sounds::g_keep); sounds::read(L"off"); CHECK(!sounds::g_keep);
     }
     { // the old land without its missions ("missions = off")
@@ -1188,6 +1302,148 @@ int main()
         Hold h3; CHECK(hold_step(h3, 10, true, false) == 1 && hold_step(h3, 99, true, false) == 1 && hold_step(h3, 101, true, false) == 2 && hold_step(h3, 102, true, false) == 0); // a script that never speaks: 90 seconds
         Wait w6; int gone = 0; for (int s = 0; s < 90; ++s) gone += wait_step(w6, 600 + s, 1, s >= 70, true, false) == 1; CHECK(gone == 1); // a long load: the watch lasts as long as the picture does
         g_off = was_off;
+    }
+    { // more_files.inl: room for big maps
+        using namespace more;
+        // a store grows by what its line says, and never past what it can count
+        CHECK(grown(52700, 300000) == 352700 && grown(0, 5) == 5 && grown(kMostPlaces - 10, 300000) == kMostPlaces - 10 && grown(kMostPlaces - 300000, 300000) == kMostPlaces);
+        { // the ask is led to a function of ours, only when it is the call it knows; our function asks the game as before and adds
+            auto* const code = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+            const uint64_t base = reinterpret_cast<uintptr_t>(code);
+            int32_t way = 0x800 - (7 + 5);
+            code[7] = 0xE8; // at +7, as the game's asks lie: not in one piece of eight bytes
+            std::memcpy(code + 8, &way, 4);
+            CHECK(!redirect(base + 7, base + 0x800, reinterpret_cast<void*>(kOnAsk[0])));  // the careful way refuses such a place
+            CHECK(!lead(base + 7, base + 0x801, reinterpret_cast<void*>(kOnAsk[0])));      // it goes elsewhere
+            CHECK(!lead(base + 8, base + 0x800, reinterpret_cast<void*>(kOnAsk[0])));      // no call there
+            CHECK(!lead(16, 1, nullptr));
+            CHECK(lead(base + 7, base + 0x800, reinterpret_cast<void*>(kOnAsk[0])));
+            std::memcpy(&way, code + 8, 4);
+            const uint8_t* const jump = code + 12 + way;
+            void* to = nullptr;
+            std::memcpy(&to, jump + 6, 8);
+            CHECK(code[7] == 0xE8 && jump[0] == 0xFF && jump[1] == 0x25 && to == reinterpret_cast<void*>(kOnAsk[0]));
+            CHECK(!lead(base + 7, base + 0x800, reinterpret_cast<void*>(kOnAsk[0])));      // only once: it is not the game's call any more
+            g_ask = [](void*, uint32_t, uint32_t name, uint32_t usual) noexcept -> uint32_t { return name == 7 ? 52700 : usual; };
+            g_more[0] = 65966, g_more[1] = 0;
+            CHECK(kOnAsk[0](nullptr, 0, 7, 1) == 52700 + 65966 && g_usual[0] == 52700 && kOnAsk[1](nullptr, 0, 9, 1000) == 1000 && g_usual[1] == 1000);
+            VirtualFree(code, 0, MEM_RELEASE);
+        }
+        // how many places more: what the map's folders hold of the kind and the room for building, never more than the most
+        CHECK(more_for(kStores[0], 0) == 60000 && more_for(kStores[0], 5966) == 65966 && more_for(kStores[0], 449968) == 509968 && more_for(kStores[0], 500000) == kMostFiles && more_for(kStores[0], 0xFFFFFFFF) == kMostFiles);
+        // a map may bring 524,288 loose files in all: what "stream" holds leaves so many for the second folder
+        CHECK(most_of_second(0) == 524288 && most_of_second(9515) == 514773 && most_of_second(524288) == 0 && most_of_second(600000) == 0 && kMostSets * size_t{kASet} >= kMostFiles);
+        CHECK(more_for(kStores[1], 1086) == 21086 && more_for(kStores[1], 60000) == 60000 && more_for(kStores[2], 1476) == 4476 && more_for(kStores[3], 204) == 3204);
+        { // the files of a folder, counted by the kinds the stores are for
+            wchar_t folder[MAX_PATH], file[MAX_PATH];
+            GetTempPathW(MAX_PATH, folder);
+            wcscat_s(folder, L"atlasvi_loader_test_kinds");
+            CreateDirectoryW(folder, nullptr);
+            for (const wchar_t* const name : {L"a.zdd", L"B.ZDD", L"c.ztd", L"d.zhdat", L"e.zbn", L"f.zdd.bak", L"zdd", L"g.ztyp"}) {
+                swprintf_s(file, L"%s\\%s", folder, name);
+                CloseHandle(CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr));
+            }
+            uint32_t files[kStoreCount]{0, 10, 0, 0}, every = 100;
+            count_kinds(folder, files, &every);
+            CHECK(files[0] == 2 && files[1] == 11 && files[2] == 1 && files[3] == 1 && every == 108); // added to what was counted before; all eight files count
+            wcscat_s(folder, L"\\");
+            count_kinds(folder, files); // with a backslash at its end too
+            CHECK(files[0] == 4 && files[1] == 12);
+            count_kinds(L"", files), count_kinds(L"Q:\\no\\such\\folder", files);
+            CHECK(files[0] == 4 && files[3] == 2);
+            for (const wchar_t* const name : {L"a.zdd", L"B.ZDD", L"c.ztd", L"d.zhdat", L"e.zbn", L"f.zdd.bak", L"zdd", L"g.ztyp"}) {
+                folder[std::wcslen(folder) - 1] = 0;
+                swprintf_s(file, L"%s\\%s", folder, name);
+                DeleteFileW(file);
+                wcscat_s(folder, L"\\");
+            }
+            folder[std::wcslen(folder) - 1] = 0;
+            RemoveDirectoryW(folder);
+        }
+        { // a store of the usual make is full when its list has no free place
+            uint8_t store[0xB0]{};
+            const auto set = [&store](uint64_t at, uint32_t v) { std::memcpy(store + at, &v, 4); };
+            CHECK(!store_full(store)); // not made yet
+            set(kStorePlaces, 100), set(kStoreRoom, 100), set(kStoreFree, 5);
+            CHECK(!store_full(store));
+            set(kStoreFree, kNoneFree);
+            CHECK(store_full(store));
+            set(kStoreRoom, 99); // not that make: nothing is said about it
+            CHECK(!store_full(store) && !store_full(nullptr));
+        }
+        { // the register of sets: where a set stands, and the highest number nobody has
+            static uint64_t low[kLowSets], high[50];
+            struct { uint16_t most, used; uint32_t unused; uint64_t a; uint64_t* low; uint64_t b; uint64_t* high; } sets{1050, 0, 0, 0, low, 0, high};
+            CHECK(place_of(&sets, 0) == &low[0] && place_of(&sets, 999) == &low[999] && place_of(&sets, 1000) == &high[0] && place_of(&sets, 1049) == &high[49] && place_of(&sets, 1050) == nullptr);
+            CHECK(free_number(&sets) == 1049);
+            high[49] = 1;
+            CHECK(free_number(&sets) == 1048);
+            for (uint64_t& h : high) h = 1;
+            CHECK(free_number(&sets) == 999);
+            for (uint64_t& l : low) l = 1;
+            CHECK(free_number(&sets) == 0);
+            low[0] = 0; // set 0 is the game's own reader and never one of ours
+            CHECK(free_number(&sets) == 0);
+            low[5] = 0, sets.most = 1000;
+            CHECK(free_number(&sets) == 5);
+            sets.high = nullptr, sets.most = 1050, high[3] = 0; // no list for the higher sets
+            CHECK(place_of(&sets, 1003) == nullptr && free_number(&sets) == 5);
+        }
+        { // a reader of ours is filled as the game fills its own, and knows which set it is
+            auto* const r = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSetBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)); // as make_set takes it: all zero
+            uint64_t games[1 + kTableBytes / 8];
+            for (size_t i = 0; i < std::size(games); ++i) games[i] = 0x1000 + i;
+            fill_reader(r, games + 1, 0x2222, 0x3333, kWhichSet[2]);
+            const auto q = [r](size_t at) { uint64_t v; std::memcpy(&v, r + at, 8); return v; };
+            const auto d = [r](size_t at) { uint32_t v; std::memcpy(&v, r + at, 4); return v; };
+            const auto* const table = reinterpret_cast<const uint64_t*>(q(0));
+            CHECK(reinterpret_cast<const uint8_t*>(table) == r + kReaderBytes + 8); // a table of its own
+            CHECK(table[-1] == 0x1000 && table[0] == 0x1001 && table[kSlotPlace / 8] == 0x1001 + kSlotPlace / 8 && table[kTableBytes / 8 - 1] == 0x1000 + kTableBytes / 8); // the game's, copied
+            CHECK(table[kSlotWhichSet / 8] == reinterpret_cast<uintptr_t>(kWhichSet[2]));                                                                             // but for this one
+            g_numbers[2] = 12002;
+            CHECK(reinterpret_cast<WhichSet>(table[kSlotWhichSet / 8])(nullptr) == 12002);
+            CHECK(q(8) == 0x2222 && q(0x10) == reinterpret_cast<uintptr_t>(r) && d(0x18) == kOpen && d(0x1C) == kOpen);
+            const auto* const open = reinterpret_cast<const Open*>(q(0x20));
+            CHECK(open[0].handle == -1 && open[kOpen - 1].handle == -1 && reinterpret_cast<const uint8_t*>(open + kOpen) == r + kSetBytes); // room for 4,096 open files, all free, all inside
+            CHECK(q(0x28) == ~0ull && q(kFirstBlock - sizeof(Open)) == ~0ull);                                                           // the built-in list is free too
+            const auto* const first = reinterpret_cast<const uint8_t*>(q(kFirstBlock));
+            uint64_t name = 0;
+            std::memcpy(&name, first + 0x20, 8);
+            CHECK(first == r + kBlockAt && d(kFiles) == 1 && name == 0x3333 && first[0x28] == 0xFF && q(kFirstBlock + 8) == 0); // one block, its first place is the empty one
+            CHECK(reinterpret_cast<uintptr_t>(first) % 64 == 0 && first >= reinterpret_cast<const uint8_t*>(table) + kTableBytes && reinterpret_cast<const uint8_t*>(open) == first + kBlockBytes); // nothing lies over anything else
+            VirtualFree(r, 0, MEM_RELEASE);
+        }
+        { // which sets and readers are ours
+            g_sets[0] = {reinterpret_cast<uint8_t*>(uintptr_t{0x100}), 12004, 0}, g_sets[1] = {reinterpret_cast<uint8_t*>(uintptr_t{0x200}), 12003, 0};
+            g_set_count = 2;
+            CHECK(is_set(12004) && is_set(12003) && !is_set(0) && !is_set(12002) && is_reader(reinterpret_cast<void*>(uintptr_t{0x200})) && !is_reader(nullptr) && !is_reader(&g_sets));
+            g_set_count = 0;
+            CHECK(!is_set(12004) && !is_reader(reinterpret_cast<void*>(uintptr_t{0x100})));
+        }
+        // the kinds of files the second folder takes
+        CHECK(wanted_kind(L"hash_0123456789abcdef.zdd") && wanted_kind(L"A.ZTD") && wanted_kind(L"x.zbn") && wanted_kind(L"x.y.zdr"));
+        CHECK(!wanted_kind(L"x.zmap") && !wanted_kind(L"x.zhdat") && !wanted_kind(L"x.zmt") && !wanted_kind(L"zdd") && !wanted_kind(L"x.zdd.bak") && !wanted_kind(L""));
+        { // is the world shown? never under the script's black picture; else the game is asked: no loading picture and the picture faded in
+            Hand h;
+            Plugin q;
+            vise_host_api_v1 vise{};
+            static uint64_t loading_now, faded_now;
+            vise.invoke_native = [](void*, uint64_t name, vise_native_ctx_v1* c) -> vise_status_t { c->returns[0] = name == 0x61 ? loading_now : faded_now; return VISE_OK; };
+            q.host = &vise;
+            CHECK(world_shown(&q, h)); // nobody to ask and no black picture: shown
+            h.loading = 0x61, h.faded_in = 0x62;
+            loading_now = 1, faded_now = 1;
+            CHECK(!world_shown(&q, h));
+            loading_now = 0, faded_now = 0;
+            CHECK(!world_shown(&q, h));
+            faded_now = 0xFFFFFF01; // only the lowest byte is the answer
+            CHECK(world_shown(&q, h));
+            on_covered(nullptr, {}, view("{\"on\":true}"));
+            h.covered = g_hand.covered;
+            CHECK(g_hand.covered && !world_shown(&q, h));
+            on_covered(nullptr, {}, view("{\"on\":false}"));
+            CHECK(!g_hand.covered);
+        }
     }
     std::printf(failed ? "%d check(s) FAILED\n" : "all checks passed\n", failed);
     return failed != 0;

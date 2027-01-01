@@ -1,7 +1,9 @@
-"""make_canvas.py <new folder> [paths.ini] [--launcher]: makes an Empty Canvas, open sea and nothing else, out of your own copy of the game.
+"""make_canvas.py <new folder> [paths.ini] [--launcher] [--clean]: makes an Empty Canvas, open sea and nothing else, out of your own copy of the game.
 
 The game is only read, never changed. The new folder must not exist yet. A second folder, "<new folder> (work)", is used on the way and deleted at the end.
---launcher: also says how far it is in lines that begin with @, for AtlasVI."""
+--launcher: also says how far it is in lines that begin with @, for AtlasVI.
+--clean: a clean canvas. On it nothing of the old land comes into being at all (no script of it ever starts, its places and the shapes of its houses are not there),
+where an Empty Canvas lets the game bring them along and keeps them out of sight."""
 import os
 import shutil
 import sys
@@ -40,6 +42,11 @@ def own(g, world):
 
 
 STEPS = sea.STEPS + heights.STEPS + pictures.STEPS + bigmap.STEPS + maplists.STEPS + lists.STEPS + [('settings, script and readme', own)]
+CLEAN = False                                 # --clean
+
+
+def steps(usual):
+    return usual + (maplists.CLEAN_STEPS if CLEAN else [])
 
 
 def make(folder, ini, tell):
@@ -58,13 +65,13 @@ def make(folder, ini, tell):
 
 
 def _make(g, folder, tell):
-    made = 0
-    for i, (name, step) in enumerate(STEPS, 1):
-        tell('step %d %d %s' % (i, len(STEPS), name[0].upper() + name[1:]))
+    made, all_steps = 0, steps(STEPS)
+    for i, (name, step) in enumerate(all_steps, 1):
+        tell('step %d %d %s' % (i, len(all_steps), name[0].upper() + name[1:]))
         t = time.time()
         n = step(g, os.path.join(folder, 'world'))
         made += n
-        print('%2d of %d  %-44s %5d files  %4.1f s' % (i, len(STEPS), name, n, time.time() - t), flush=True)
+        print('%2d of %d  %-44s %5d files  %4.1f s' % (i, len(all_steps), name, n, time.time() - t), flush=True)
     there = sum(len(f) for _, _, f in os.walk(folder))
     if there != made:
         raise game.Trouble('%d files were made, but %d are in the folder.' % (made, there))
@@ -73,8 +80,9 @@ def _make(g, folder, tell):
 
 
 def main(make=make, words=__doc__):
-    a = [x for x in sys.argv[1:] if x != '--launcher']
-    launcher = '--launcher' in sys.argv
+    global CLEAN
+    a = [x for x in sys.argv[1:] if x not in ('--launcher', '--clean', '--small') and not x.startswith('--size=')]
+    launcher, CLEAN = '--launcher' in sys.argv, '--clean' in sys.argv
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 

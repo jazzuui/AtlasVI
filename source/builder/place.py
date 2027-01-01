@@ -14,8 +14,9 @@ from formats import long
 
 KINDS = dict(zdr=0x02, zdd=0x04, ztd=0x05, zbn=0x06, zmap=0x49, ztyp=0x4A)
 SEA = re.compile(r'(waterfogatlas|watersystemheightmap|shorewave)-\d+\.ztd')
+SKIN = re.compile(r'n1(6_w05|5_w06|6_w06)_0(2[5-9]|3[0-2]|5[7-9]|6[0-4])_hd\.zdr')    # the files of painted rock arches (arches.py: skin()). As long as nobody paints one the start script puts an empty one there
 WAVES = ('shorewaveplacementdata.xml', os.path.join('common', 'data', 'levels', 'americas', 'water', 'shorewaveplacementdata.xml')), ('waves.bin', 'waves.bin')      # the list of the beach waves: for the next start, and for the running game
-PLAN = 'plan.json', 'terrain.bin', 'paint.bin'
+PLAN = 'plan.json', 'terrain.bin', 'paint.bin', 'plants.bin', 'rock.bin', 'skins.bin'
 _seen = {}
 
 
@@ -30,7 +31,7 @@ def second_name(a, b):
 
 
 def content(p):
-    """what a file holds, as a number; None if it is not there. Files are never written into, so one look at each is enough"""
+    """what a file holds, as a number; None if it is not there. Files are never written into while this runs (only sharp.py does that, before a map starts), so one look at each is enough"""
     try:
         s = os.stat(p)
         k = s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns
@@ -62,6 +63,11 @@ def write(p, text):
     os.replace(p + '.new', p)
 
 
+def comes_and_goes(f):
+    """files a map may have or not: the game knows their numbers either way"""
+    return SEA.fullmatch(f) or SKIN.fullmatch(f)
+
+
 def lines(p):
     if not os.path.exists(p):
         return []
@@ -83,12 +89,12 @@ def place(out, world, go):
     born = set(lines(os.path.join(keep, 'new-files.txt')))         # files the world did not have before the first stroke
     contents(os.path.join(d, f) for f in new | old for d in (os.path.join(out, 'stream'), stream, keep))
     settings = lines(os.path.join(world, 'heights.txt'))
-    known = {key(q) for q in settings if q[:2] == 'Q '}
+    known = {key(q) for q in settings if q[:2] == 'Q '} | {key(q) for q in lines(os.path.join(out, 'lines.txt')) if q[:2] == 'P '}
     for f in sorted(new):
         a, b, k = os.path.join(out, 'stream', f), os.path.join(stream, f), os.path.join(keep, f)
         if f not in born:
             if content(b) is None:
-                if not SEA.fullmatch(f) and not (f.endswith('.zbn') and ('Q', f[5:21]) in known):      # solid ground the game only knows the number of; when it is taken back its box goes away again and the file lies there unused
+                if not comes_and_goes(f) and not (f.endswith('.zbn') and ('Q', f[5:21]) in known) and not (f.endswith('.zmap') and ('P', f[5:21]) in known):      # solid ground the game only knows the number of (when it is taken back its box goes away again and the file lies there unused), and lists of plants
                     raise ValueError('the map has no such file: ' + f)
                 born.add(f)
             elif go and content(a) != content(b) and not os.path.exists(k):
@@ -99,7 +105,7 @@ def place(out, world, go):
         if go and content(os.path.join(stream, f)) != content(os.path.join(keep, f)):
             put(os.path.join(keep, f), os.path.join(stream, f))
     for f in sorted(born - new):
-        if SEA.fullmatch(f):                                       # a square of sea that is no longer needed
+        if comes_and_goes(f):                                      # a square of sea, or a painted arch, that is no longer needed
             born.discard(f)
             if go and os.path.exists(os.path.join(stream, f)):
                 os.remove(os.path.join(stream, f))
@@ -127,6 +133,10 @@ def place(out, world, go):
             found[k] = first.setdefault(k, q)
             settings[i] = want.get(k, first[k])
         changed |= settings[i] != q
+    for k in sorted(set(want) - set(found)):                       # a square that gets its first plants
+        if k[0] == 'P':
+            settings.append(want[k])
+            found[k], changed = want[k], True
     if not set(want) <= set(found):
         raise ValueError('the settings of the map have no place for its new solid ground')
     if not go:

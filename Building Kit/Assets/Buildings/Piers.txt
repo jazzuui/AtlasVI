@@ -1,0 +1,28 @@
+; Whole buildings with solid walls. Their parts come along when one is placed (Piers.parts).
+
+[Buildings > Piers and jetties]
+0x0A314A1ED12518E4  Pier 1, 76 x 10 x 10 m
+0x64251977259FF151  Walkway with concrete wall, 65 x 9 x 10 m
+0xB005CF396BFF93A6  White pier with steps, 21 x 94 x 5 m
+0xCE4509CDDE2BCAEF  Boat house on posts, open door, 17 x 21 x 8 m
+0xB08B15CD49788660  Jetty with rusty roof, 13 x 20 x 7 m
+0xFC79A4403F3C9D55  Boat house on posts, 15 x 22 x 8 m
+0xA16C128970B20D3F  Wooden footbridge with stairs, 20 x 6 x 6 m
+0x694168F8591BC48B  Small jetty, 7 x 10 x 5 m
+0x254EDE74656A0DB1  Pier 2, 33 x 30 x 12 m
+0x95D886A48FA911AA  High jetty with ladder, 20 x 20 x 10 m
+0xB4CCD8805C39D119  White boardwalk, 32 x 14 x 6 m
+0xACE714B5FBB949B7  Pier 3, 38 x 15 x 7 m
+0x4AA508A72660D2AD  Pier 4, 22 x 7 x 5 m
+0xB43DDBF4C2D296CB  Old jetty with sign, 21 x 4 x 8 m
+
+[Buildings > Pools]
+0xDD31CD66A4BF34FE  Pool with terrace, 30 x 20 x 3 m
+0xCC6EAC7A93F0731F  Tiki bar, 8 x 6 x 5 m
+
+[Buildings > Leisure]
+0x00F04601EA7DE2E3  Small steel bridge, 4 x 8 x 4 m
+0x49E0F8253EF55AEE  White party tent, 15 x 14 x 4 m
+
+[Buildings > Piers and boat halls]
+0xCCCB98BEFB611FD8  White hall, round roof, 33 x 21 x 9 m

@@ -1,0 +1,6 @@
+; Laid stone by stone by the builder (bridges.py, stonework.py). For walking: both ends stand on the land, over a ditch or a stream, and paths and sidewalks hold on to them. The names of their files are three of the road pieces'.
+
+[Roads > Stone footbridges]
+0xBAA03F42D16F5187  Stone footbridge with a low arch, 22 x 4 x 5 m
+0x35C920079FA6D779  Small stone footbridge, 15 x 4 x 4 m
+0xD7C023918A73F425  Stone footbridge with three arches, 39 x 6 x 5 m

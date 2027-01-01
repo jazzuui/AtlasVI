@@ -1,4 +1,4 @@
--- The empty map 1.10.2: brings you to the middle of the open sea once the game has started, and keeps everything of Leonida's away: traffic, parked cars, trains, people and her little scenes.
+-- The empty map 1.11.0: brings you to the middle of the open sea once the game has started, and keeps everything of Leonida's away: traffic, parked cars, trains, people and her little scenes.
 -- (The icons and the fog of the big map are held back by AtlasVI Loader, ATLASVI_LOADER_BARE_MAP; pink smoke and flies by the plugin ClearAir.)
 local MID = { x = @X@, y = @Y@, z = 1.5 }
 local FOG_AREA = 0x36548962
@@ -205,6 +205,13 @@ end
 -- camera has followed: after a long way it stays behind for some seconds and shows an empty sea.
 local WORDS = "Relocating character to spawn..."
 local covered, cover_till, near_for, arriving, beats = false, 0.0, 0, false, 0
+-- A big map has a second folder of loose files, which AtlasVI's Loader signs in once the game runs. The black picture stays up until all of them are in: the Loader says how many
+-- are left (event "atlasvi:more" {left, all}, twice a second). Should it fall silent for 20 s, nobody waits any longer.
+local files_left, files_all, files_heard = 0, 0, -1000.0
+vise.events.on("atlasvi:more", function(p: any)
+    if type(p) ~= "table" then return end
+    files_left, files_all, files_heard = tonumber(p.left) or 0, tonumber(p.all) or 0, clock
+end)
 local function cover(on) -- AtlasVI's line in the corner stays away while the words are up
     if on ~= covered then pcall(vise.events.emit, "atlasvi:covered", { on = on }) end
     covered = on
@@ -231,7 +238,9 @@ local function words()
     local x, y
     if ped and vise.native.handle_valid(ped) then x, y = try("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true) end
     near_for = if x and y and camera_far(x, y) <= 15.0 then near_for + 1 else 0
-    if near_for >= 5 or clock > cover_till then
+    local signing = files_left > 0 and clock - files_heard < 20.0 -- the map's files are still being signed in
+    if signing then cover_till = math.max(cover_till, clock + 5.0) end
+    if (near_for >= 5 and not signing) or clock > cover_till then
         cover(false)
         vise.log((if arriving then "empty map: the arrival is over" else "empty map: the words are gone") .. (if near_for >= 5 then "" else ", the camera did not come"))
         arriving = false
@@ -250,6 +259,10 @@ if type(vise.ui) == "table" and type(vise.ui.on_hud) == "function" then
         pcall(vise.ui.draw_rect, 0, 0, w, h, 0.0, 0.0, 0.0, shown, 0.0)
         local at, drew = pcall(vise.ui.draw_text_px, w * 0.5, h * 0.5, WORDS, math.floor(h * 0.045), 1.0, 1.0, 1.0, shown, 1, 1)
         if not at or drew ~= true then pcall(vise.ui.draw_text, w * 0.5 - #WORDS * 4.5, h * 0.5, WORDS, 1.0, 1.0, 1.0, shown) end
+        if files_left > 0 and files_all > 0 and clock - files_heard < 20.0 then
+            local more = string.format("Loading the map: %d %%", math.floor(100 * (files_all - files_left) / files_all))
+            pcall(vise.ui.draw_text_px, w * 0.5, h * 0.57, more, math.floor(h * 0.028), 1.0, 1.0, 1.0, shown * 0.8, 1, 1)
+        end
     end)
 end
 vise.on_tick(function()
@@ -311,4 +324,4 @@ vise.on_tick(function()
     end
 end)
 vise.events.emit("clearair:list", {}) -- cars may be out already when this map takes the place of another one
-vise.log("empty map 1.10.2 ready")
+vise.log("empty map 1.11.0 ready")

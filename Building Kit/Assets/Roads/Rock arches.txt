@@ -1,0 +1,27 @@
+; Grown out of numbers by the builder (arches.py, fast\arches.hpp) with the paint of the mountains' rock, on each PC, once for each kind of rock its maps use. The numbers below are those of the first kind of rock (grey);
+; the editor puts them down in the rock of the map. Their feet reach 20 m into the ground. The names of their files are those of old deep sea ground that no map of AtlasVI shows.
+
+[Roads > Rock arches]
+0xAE120238541488C0  Rock arch 1, as high as a cliff
+0x70D8AAE2684135DC  Rock arch 2, low and wide
+0x7B034F2C6123FCB5  Rock arch 3, a slim bow for a highway
+0x6945804D5670A8F4  Rock arch 4, tall and pointed
+0xD8919463034BA9FB  Rock arch 5, small and blocky
+0x36411B5156445A12  Rock arch 6, a trunk leaning over the road
+0x962722096FDBCB82  Rock arch 7, a flat top to walk on
+0x73A906BCB69F2D1C  Rock arch 8, a wall with a round window
+0xE8058A92B3453BCE  Rock arch 9, long, like a short cave
+0x66E088783B5C626C  Rock arch 10, a roof that ends in the air
+0x3978C9B69C66A9F9  Rock arch 11, a big opening and a small one
+0xB4D16CD82CFE56FD  Rock arch 12, with a needle on top
+0x9D15C3852FDEA2CF  Rock arch 13, thick beds of rock
+0x65E2A6876BFD4053  Rock arch 14, leaning along the road
+0x6167E9C957465E90  Rock arch 15, a keyhole
+0xF0B74DD5E7E71D9A  Rock arch 16, a boulder between two towers
+0x1CC30F78BBAAE13C  Rock arch 17, the biggest, for two roads
+0xDEBB9165BD520B48  Rock arch 18, a stone table
+0x95977A7C2442EF0D  Rock arch 19, low at the mountain, high at the sea
+0x7E904267623D7282  Rock arch 20, across the road at an angle
+0xD6943978371B6BBC  Rock arch 21, a slab fallen against the cliff
+0xE140119FAFB7DD54  Rock arch 22, small and smooth
+0xE485BEB4C669D77D  Rock arch 23, a double gate

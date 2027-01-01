@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include <array>
 #include "mouths.hpp"
+#include "stone.hpp"
 using namespace std;
 // set_mouths(six numbers a mouth: x, y, nx, ny, half, z; how many): the mouths of tunnels for this build; none = the land is closed everywhere
 extern "C" __declspec(dllexport) void set_mouths(const double*m,int n){auto&M=mouths();M.clear();for(int i=0;m&&i<n;i++){const double*q=m+6*i,l=sqrt(q[2]*q[2]+q[3]*q[3]);if(l>1e-9&&q[4]>0)M.push_back({q[0],q[1],q[2]/l,q[3]/l,q[4]});}}
@@ -42,8 +43,8 @@ extern "C" __declspec(dllexport) int solids(const float*H,const uint32_t*W,int W
   for(int q=0;q<4;q++){int x0=j.x+128*(q&1),y0=j.y+128*(q>>1);auto h=[&](int x,int y){return H[(size_t)min(HA-1,y0+y)*WA+min(WA-1,x0+x)];};int s=2;const bool open=mouth_near(X0+x0,Y0+y0,X0+x0+128,Y0+y0+128,8);
    if(!open)for(int c:{8,4}){bool ok=true;for(int y=0;y<128&&ok;y+=c)for(int x=0;x<128&&ok;x+=c){float A=h(x,y),C1=h(x+c,y),C=h(x+c,y+c),D=h(x,y+c);bool ac=fabsf(A-C)<=fabsf(C1-D);for(int v=0;v<=c&&ok;v+=2)for(int u=0;u<=c;u+=2){float p=(float)u/c,r=(float)v/c,z=ac?(p>=r?A+p*(C1-A)+r*(C-C1):A+r*(D-A)+p*(C-D)):(p+r<=1?A+p*(C1-A)+r*(D-A):C+(1-p)*(D-C)+(1-r)*(C1-C)),k=h(x+u,y+v);if(fabsf(z-k)>(k<-3?.2f:.04f)){ok=false;break;}}}if(ok){s=c;break;}}
    st[s/2]++;int n=128/s;vector<int>id((size_t)(n+1)*(n+1),-1);vector<P3>V;vector<R>r;auto pt=[&](int x,int y){int&v=id[(size_t)y*(n+1)+x];if(v<0){v=(int)V.size();V.push_back({(float)(X0+x0+x*s),(float)(Y0+y0+y*s),h(x*s,y*s)});}return (uint16_t)v;};
-   for(int y=0;y<n;y++)for(int x=0;x<n;x++){uint16_t A=pt(x,y),B_=pt(x+1,y),C=pt(x+1,y+1),D=pt(x,y+1);uint32_t w=W[(size_t)min(HA-1,y0+y*s+s/2)*WA+min(WA-1,x0+x*s+s/2)];uint8_t m=(w&255)+(w>>8&255)+(w>>16&255)<115?1:0;bool ac=fabsf(V[A].z-V[C].z)<=fabsf(V[B_].z-V[D].z);auto tri=[&](uint16_t a,uint16_t b_,uint16_t c){if(open){const double p[3][2]={{V[a].x,V[a].y},{V[b_].x,V[b_].y},{V[c].x,V[c].y}};if(mouth_takes(p))return;}r.push_back({{a,b_,c},{},{},m});};if(ac){tri(A,B_,C);tri(A,C,D);}else{tri(A,B_,D);tri(B_,C,D);}}
-   mesh(V,r,{0x5DEF,0x1084},&base[k0]);}
+   for(int y=0;y<n;y++)for(int x=0;x<n;x++){uint16_t A=pt(x,y),B_=pt(x+1,y),C=pt(x+1,y+1),D=pt(x,y+1);uint32_t w=W[(size_t)min(HA-1,y0+y*s+s/2)*WA+min(WA-1,x0+x*s+s/2)];uint8_t m=w>>24==kStone?2:(w&255)+(w>>8&255)+(w>>16&255)<115?1:0;bool ac=fabsf(V[A].z-V[C].z)<=fabsf(V[B_].z-V[D].z);auto tri=[&](uint16_t a,uint16_t b_,uint16_t c){if(open){const double p[3][2]={{V[a].x,V[a].y},{V[b_].x,V[b_].y},{V[c].x,V[c].y}};if(mouth_takes(p))return;}r.push_back({{a,b_,c},{},{},m});};if(ac){tri(A,B_,C);tri(A,C,D);}else{tri(A,B_,D);tri(B_,C,D);}}
+   mesh(V,r,{0x5DEF,0x1084,0x3053},&base[k0]);} // grass, deep dry sand, hard rock: the game's own numbers of surfaces
   if(kids.empty()){none++;continue;}size_t k=kids.size();vector<uint8_t>mm(64*k),kd=marks;for(size_t e=0;e<k;e++)memcpy(&mm[64*e],&base[m0],64);uint64_t p=B+o.put(kids.data(),8*k);o.w(0x70,p);p=B+o.put(mm.data(),mm.size());o.w(0x78,p);o.w(0x80,p);p=B+o.put(kd.data(),kd.size());o.w(0x88,p);o.w<uint16_t>(0x98,(uint16_t)k);o.w<uint16_t>(0x9A,(uint16_t)k);o.w<uint64_t>(0xA0,0);Box all=kb[0];for(auto&b:kb)for(int e=0;e<3;e++)all.lo[e]=min(all.lo[e],b.lo[e]),all.hi[e]=max(all.hi[e],b.hi[e]);head(o,0,all);p=B+o.put(&base[g0],32);o.w(8,p);o.d.resize((o.d.size()+15)/16*16+16);if(o.d.size()>0x10000)o.d.resize((o.d.size()+0xFFFF)/0x10000*0x10000);
   uint32_t hd[4]={0x38435352,0x1F2F,2u|(uint32_t)o.d.size(),15};char f[500];wchar_t file[1100];swprintf(file,1100,L"%s\\hash_%016llx.zbn",O_,(unsigned long long)j.n);FILE*g=(_wremove(file),_wfopen(file,L"wb"));if(!g){bad++;continue;}fwrite(hd,1,16,g);fwrite(o.d.data(),1,o.d.size(),g);fclose(g);bytes+=o.d.size();sprintf(f,"%016llx %.3f %.3f %.3f %.3f %.3f %.3f",(unsigned long long)j.n,all.lo[0],all.lo[1],all.lo[2],all.hi[0],all.hi[1],all.hi[2]);log[i]=f;}});
  for(auto&t:T)t.join();FILE*g=_wfopen(boxes_,L"w");if(!g)return -1;for(auto&l:log)if(!l.empty())fprintf(g,"%s\n",l.c_str());fclose(g);return bad?-2:(int)(js.size()-none);}
@@ -56,6 +57,11 @@ extern "C" __declspec(dllexport) float part_land(float*H,uint8_t*W,int w,int h,i
   uint8_t*o=W+4*((size_t)y*w+x);const int was[3]={255-o[0]-o[1]-o[2],o[1],o[0]};int now[3];for(int i=0;i<3;i++)now[i]=(was[i]*(255-a)+q[i]*a+127)/255;while(now[0]+now[1]+now[2]>255){int i=0;for(int j=1;j<3;j++)if(now[j]>now[i])i=j;--now[i];}
   o[0]=(uint8_t)now[2];o[1]=(uint8_t)now[1];o[2]=(uint8_t)(255-now[0]-now[1]-now[2]);}
  return top;}
+// The lakes above the sea in that part of the land: n rectangles of (west, south, east, north, how high the water stands), whole metres. In them the land counts from the water on afterwards, so what is under water lies below 0.3 like the sea's bed. Round them, 12 m wide, the dry land does so too: the masks are made of squares of 8 m, and the shore would have steps
+extern "C" __declspec(dllexport) void part_lakes(float*H,int w,int h,int x0,int y0,int n,const double*b){
+ const int M=12;vector<float>up((size_t)w*h);for(int k=0;k<n;k++,b+=5){const int a0=(int)b[0]-x0,a1=(int)b[2]-x0,c0=(int)b[1]-y0,c1=(int)b[3]-y0;for(int y=max(0,c0-M);y<min(h,c1+M+1);y++)for(int x=max(0,a0-M);x<min(w,a1+M+1);x++){
+  const size_t i=(size_t)y*w+x;if((x<a0||x>a1||y<c0||y>c1)&&H[i]<b[4])continue;up[i]=max(up[i],(float)(b[4]-.3));}}
+ for(size_t i=0;i<up.size();i++)H[i]-=up[i];}
 // points of each field that hold something: metres (kind 0) or paint (kind 1)
 extern "C" __declspec(dllexport) void count_points(int n,const void*d,int kind,int32_t*o){for(int k=0;k<n;k++){o[k]=0;for(int i=0;i<4096;i++)o[k]+=kind?((const uint8_t*)d)[4*(4096*(size_t)k+i)+3]!=0:((const float*)d)[4096*(size_t)k+i]!=0;}}
 // One 1,024 m square of the in-game map from a part of the land that reaches 640 m further on every side (H, W: 2,304 x 2,304 points, a point a metre): eight masks of 145 x 145 dots, 8 m apart, the first one 64 m south-west of the

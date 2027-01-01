@@ -23,6 +23,8 @@
 //    no_missions.inl).
 // 10. With "clean" a bare map lets nothing of the old land come into being in the first place: no script of it starts and its places are hidden from the first moment, where
 //    "bare_map" alone lets the game begin as always and keeps everything away from the arrival on.
+// 11. A big map gets room: the game's stores for the kinds of files a map brings most of get more places, and the files of the map's second folder are signed in through further
+//    sets of loose files beside the game's own reader, which holds 65,535 (more_files.inl).
 //
 // Where its settings come from: see setting() and README.md. Without a list it does nothing at all.
 #define WIN32_LEAN_AND_MEAN
@@ -56,14 +58,16 @@
 #include "square_lists.hpp"
 #include "list_healer.hpp"
 #include "outline.hpp"
+#include "old_land.hpp"
 #include "old_lists.hpp"
 #include "live_swap.hpp"
+#include "leavers.hpp"
 #include "loose_book.hpp"
 #include "copied_squares.hpp"
 
 namespace {
 
-constexpr char kName[] = "AtlasVI Loader", kVersion[] = "1.1.0";
+constexpr char kName[] = "AtlasVI Loader", kVersion[] = "1.2.6";
 constexpr uint32_t kTitleStamp = 0x6AF783D4; // the build all of these places belong to: 1.0.2.1
 
 // The game's two readers of files each have a table of functions; the slots are the same in both.
@@ -100,8 +104,8 @@ constexpr uint64_t kMakeLoose = 0x01DD1AD0, kNew = 0x04F97130;
 constexpr uint8_t kMakeLooseStart[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0xC5, 0xF8, 0x29, 0x74, 0x24, 0x20, 0x48, 0x89, 0xCE, 0xE8};
 constexpr uint32_t kRoom = 400, kMoreRoom = 4096;
 
-// Map: the table of functions a square of the map has. One is told the name of the square's file and looks it up; one is called when the square is wanted.
-constexpr uint64_t kSquareTable = 0x06315C20, kSlotSquareName = 0x08, kSlotSquareWant = 0x10, kSquareName = 0x02A59790, kSquareWant = 0x02A58EB0;
+// Map: the table of functions a square of the map has. One is told the name of the square's file and looks it up; one is called when the square is wanted; one asks whether its file has come.
+constexpr uint64_t kSquareTable = 0x06315C20, kSlotSquareName = 0x08, kSlotSquareWant = 0x10, kSlotSquareCome = 0x18, kSquareName = 0x02A59790, kSquareWant = 0x02A58EB0, kSquareCome = 0x02A59920;
 constexpr uint32_t kNoFile = 0x003FFFFF; // these bits of a square's file, all set: it has none
 
 // The big map: the line that makes its camera sets how far it may zoom out ("0.1"); its menu then goes on to 0.04, about 10.7 km across the screen. Half the number shows twice as much.
@@ -135,13 +139,19 @@ using NotePlace = void* (*)(void* note, uint64_t number, void* values, const voi
 
 using SquareName = bool (*)(void* square, uint64_t name);
 using SquareWant = uint64_t (*)(void* square, bool want, uint32_t who);
+using SquareCome = uint64_t (*)(void* square, const void* layers);
 
-struct alignas(32) Square { // a square of the map: only the file matters here
+struct alignas(32) Square { // a square of the map, as far as it matters here
     uint64_t unused[4];
     uint32_t file;
-    uint32_t more[15];
+    uint32_t more[2];
+    uint8_t here; // its file is in memory and may be drawn
+    uint8_t rest[3];
+    uint64_t models;   // the file
+    uint32_t known;    // so many models the file has; 0: the places are looked up when the file comes
+    int32_t place[9];  // where in the file each layer (land, roads, houses ...) stands; -1: the file has no such layer
 };
-static_assert(offsetof(Square, file) == 0x20 && sizeof(Square) == 0x60);
+static_assert(offsetof(Square, file) == 0x20 && offsetof(Square, here) == 0x2C && offsetof(Square, known) == 0x38 && offsetof(Square, place) == 0x3C && sizeof(Square) == 0x60);
 
 struct OpenFile { // one place in the list of open files; -1: free
     int64_t handle;
@@ -336,7 +346,7 @@ struct Plugin {
     std::vector<PlacementBox> placement_boxes; // sorted by number
     OwnMap own_map;
     HANDLE places = INVALID_HANDLE_VALUE; // the setting "places": every placement file with its two boxes, for looking things up
-    vise_handle_t hook{}, note_hook{}, room_hook{}, count_hook{}, mark_hook{}, map_hook{}, fog_hook{};
+    vise_handle_t hook{}, note_hook{}, room_hook{}, count_hook{}, mark_hook{}, map_hook{}, fog_hook{}, shore_hook{};
     vise_handle_t tick{};
     double since = 0.0;
     uint32_t told = 0;
@@ -358,6 +368,7 @@ Make g_make_loose = nullptr;
 New g_new = nullptr;
 SquareName g_square_name = nullptr;
 SquareWant g_square_want = nullptr;
+SquareCome g_square_come = nullptr;
 std::atomic<uint32_t> g_squares_empty{0}, g_squares_found{0};
 std::atomic<uint32_t> g_noted{0}, g_asked{0};
 std::atomic<uint32_t> g_solid_boxes{0}, g_placement_boxes{0}, g_places{0}, g_outside{0};
@@ -491,6 +502,8 @@ template <class T> T* find_box(std::vector<T>& boxes, uint64_t number) noexcept
 }
 
 // " <16 digits>" again and again to the end of the line
+// The longest line of a list that is read: 2,048 characters since 1.2.2 (256 before), room for a "V" line with 119 picture numbers. AtlasVI's real roads need about 700.
+constexpr size_t kListLine = 2048;
 bool pictures_at(const char* text, std::vector<uint64_t>& out)
 {
     for (uint64_t v = 0; *text; text += 17) {
@@ -527,7 +540,7 @@ uint32_t parse(const char* text, size_t size, std::vector<uint64_t>& placements,
         while (stop > i && (text[stop - 1] == '\r' || text[stop - 1] == ' '))
             --stop;
         if (stop > i && text[i] != '#') {
-            char line[256]{};
+            char line[kListLine]{}; // a longer line is not read
             uint64_t v = 0;
             if (stop - i < sizeof line)
                 std::memcpy(line, text + i, stop - i);
@@ -746,12 +759,13 @@ void* on_note_place(void* note, uint64_t number, void* values, const void* row, 
 }
 
 thread_local bool t_noting = false; // the file this thread is signing in is one of ours, and we have pictures for it
+namespace more { bool is_reader(const void* reader) noexcept; bool is_set(uint32_t number) noexcept; void tick(Plugin* p) noexcept; } // more_files.inl: further sets of loose files
 
 // A file is being signed in. For a loose file of ours the game looks into the pack that holds the game's own copy.
 void on_note(uint32_t file, uint32_t handle, void* reader) noexcept
 {
     Plugin* const p = g_plugin.load(std::memory_order_acquire);
-    if (p && !p->pictured.numbers.empty() && handle >> 16 == 0 && reader && *static_cast<const uint64_t*>(reader) == p->base + kLooseTable) {
+    if (p && !p->pictured.numbers.empty() && reader && ((handle >> 16 == 0 && *static_cast<const uint64_t*>(reader) == p->base + kLooseTable) || more::is_reader(reader))) {
         const uint64_t number = on_loose_number(reader, handle);
         const size_t i = p->pictured.find(number);
         const uint64_t copy = i == SIZE_MAX ? 0 : p->pictured.copy[i].load(std::memory_order_acquire);
@@ -821,7 +835,7 @@ uint32_t* where_for_pictures(uint32_t* handle, uint32_t file) noexcept
     g_where(handle, file);
     t_ours = false;
     t_exact = nullptr;
-    const Plugin* const p = *handle >> 16 == 0 ? g_plugin.load(std::memory_order_acquire) : nullptr;
+    const Plugin* const p = *handle >> 16 == 0 || more::is_set(*handle >> 16) ? g_plugin.load(std::memory_order_acquire) : nullptr;
     if (!p && g_answers && (*handle & 0xFFFF) != 0xFFFF)
         if (const Plugin* const any = g_plugin.load(std::memory_order_acquire); any && g_answers(any->base, *handle) == 0)
             keep_good(*handle);
@@ -989,6 +1003,16 @@ uint64_t on_square_want(void* square, bool want, uint32_t who) noexcept
         }
     }
     return g_square_want(square, want, who);
+}
+
+// A square of the map asks whether its file has come. When a file comes for the first time, the square looks up where in it each layer stands, and keeps these places for good: in the game's own world the file
+// of a square never changes. Here it does, when another map or a new Save goes into the running game, and the new file may have fewer layers. The old place then lay beyond the end of its list, and the game
+// stopped as soon as the corner map showed that square (until 1.2.5). So the places are looked up anew each time a file comes. As long as it is not there, nobody draws from it.
+uint64_t on_square_come(void* square, const void* layers) noexcept
+{
+    if (auto* const q = static_cast<Square*>(square); !*static_cast<const volatile uint8_t*>(&q->here))
+        q->known = 0;
+    return g_square_come(square, layers);
 }
 
 // One page close to the game's code with a jump to a function of ours: a call of the game reaches 2 GB only.
@@ -1325,16 +1349,23 @@ void leave_old_lists(std::vector<uint64_t>& others)
 {
     others.insert(others.end(), std::begin(atlasvi::kOldScenes), std::end(atlasvi::kOldScenes));
     others.insert(others.end(), std::begin(atlasvi::kOldEffects), std::end(atlasvi::kOldEffects));
+    others.insert(others.end(), std::begin(atlasvi::kOldDances), std::end(atlasvi::kOldDances));
     std::sort(others.begin(), others.end());
     others.erase(std::unique(others.begin(), others.end()), others.end());
 }
 void leave_old_places(std::vector<uint64_t>& placements)
 {
     placements.insert(placements.end(), std::begin(atlasvi::kOldPlaces), std::end(atlasvi::kOldPlaces));
-    placements.insert(placements.end(), std::begin(atlasvi::kOldFarPlaces), std::end(atlasvi::kOldFarPlaces));
+    placements.insert(placements.end(), std::begin(atlasvi::kOldLand), std::end(atlasvi::kOldLand));
     placements.insert(placements.end(), std::begin(atlasvi::kOldBlockers), std::end(atlasvi::kOldBlockers));
     std::sort(placements.begin(), placements.end());
     placements.erase(std::unique(placements.begin(), placements.end()), placements.end());
+}
+void leave_old_solids(std::vector<uint64_t>& solids)
+{
+    solids.insert(solids.end(), std::begin(atlasvi::kOldLandSolids), std::end(atlasvi::kOldLandSolids));
+    std::sort(solids.begin(), solids.end());
+    solids.erase(std::unique(solids.begin(), solids.end()), solids.end());
 }
 
 // The settings as they were read: the box, and for every layer how far one sees (its second to sixth number). Returns how many layers got ours.
@@ -1409,6 +1440,7 @@ void VISE_CALL tick(void* user, double dt) noexcept
     auto* const p = static_cast<Plugin*>(user);
     missions::tick(p, dt);
     sounds::tick(p, dt);
+    more::tick(p);
     if (!p->held.empty())
         p->held_again += hold(p->held, p->base, [](void* who, const Held& h, float was) { log(static_cast<Plugin*>(who), VISE_LOG_INFO, "setting at %x: the game had %g, held at %g", h.place, was, h.value); }, p);
     p->since += dt;
@@ -1605,6 +1637,7 @@ vise_str_view_t view(const char* t) { return {t, std::strlen(t)}; }
 #include "no_missions.inl"
 #include "old_sound_areas.hpp"
 #include "old_sounds.inl"
+#include "more_files.inl"
 
 void told_ahead(size_t files, uint32_t bad, double seconds) noexcept
 {
@@ -1660,7 +1693,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     wchar_t bare[8]{};
     const DWORD bare_length = setting("bare_map", bare, 8, false);
     read_bare({bare, bare_length < 8 ? bare_length : 0});
-    if (g_bare_map) leave_old_lists(p->others), leave_old_places(p->placements);
+    if (g_bare_map) leave_old_lists(p->others), leave_old_places(p->placements), leave_old_solids(p->solids);
     wchar_t no_missions[8]{};
     const DWORD no_missions_length = setting("missions", no_missions, 8, false);
     missions::read({no_missions, no_missions_length < 8 ? no_missions_length : 0});
@@ -1726,6 +1759,22 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         heights = raised ? "the game gets the new heights" : "NEW HEIGHTS NOT IN PLACE";
     }
     const bool hooks = host->size >= offsetof(vise_host_api_v1, unregister_hook) + sizeof(host->unregister_hook) && host->register_hook;
+    if (g_bare_map && !sounds::g_keep) { // the old land's shore lines are not loaded (old_sounds.inl)
+        vise_hook_desc_v1 shore{};
+        shore.size = sizeof shore;
+        shore.target_rva = sounds::kShoreLoad;
+        shore.detour = reinterpret_cast<void*>(&sounds::on_shore_load);
+        shore.original = reinterpret_cast<void**>(&sounds::g_shore_load);
+        shore.expected = sounds::kShoreLoadStart;
+        shore.expected_len = sizeof sounds::kShoreLoadStart;
+        sounds::g_shores = hooks && hook::set(host, kName, shore, &p->shore_hook);
+        if (!sounds::g_shores) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S SHORE LINES CANNOT BE HELD BACK: no hook");
+    }
+#ifdef ATLASVI_TRACE
+    { vise_hook_desc_v1 d{}; d.size = sizeof d; d.target_rva = bare::kTouch; d.detour = reinterpret_cast<void*>(&bare::on_touch); d.original = reinterpret_cast<void**>(&bare::g_touch); d.expected = bare::kTouchIs; d.expected_len = sizeof bare::kTouchIs; log(p, VISE_LOG_INFO, "TRACE: %s", hooks && hook::set(host, kName, d, &bare::g_touch_hook) ? "on" : "NO HOOK"); }
+    (void)AddVectoredExceptionHandler(1, &bare::on_fault);
+    log(p, VISE_LOG_INFO, "TRACE: the frame's order %s", hooks && bare::start_line(host) ? "is written down" : "CANNOT BE WRITTEN DOWN");
+#endif
     const char* pictures = "no 3D files in the list";
     if (!p->pictured.numbers.empty()) {
         vise_hook_desc_v1 desc{};
@@ -1797,6 +1846,32 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         if (!hooks || !hook::set(host, kName, fog, &p->fog_hook))
             log(p, VISE_LOG_WARN, "the map's fog: no hook");
     }
+    static wchar_t second[1024];
+    DWORD second_length = setting("more", second, 1024, true);
+    // Not named: the folder beside the map's folder that is called like it with ".more" at its end, if there is one. Never a folder inside the map's folder: VISE reads everything
+    // in there but "stream" as files that stand in for the game's own, and stops reading at 65,536 files.
+    if (second_length == 0 && wcscpy_s(second, path) == 0)
+        if (wchar_t* const slash = std::wcsrchr(second, L'\\'); slash && wcscpy_s(slash, 1024 - static_cast<size_t>(slash - second), L".more") == 0)
+            second_length = static_cast<DWORD>(std::wcslen(second));
+    const bool has_second = second_length > 0 && second_length < 1000 && more::begin(p, second);
+    if (has_second)
+        log(p, VISE_LOG_INFO, "the map has a second folder of loose files: %ls", second);
+    wchar_t more_room[8]{};
+    const DWORD more_room_length = setting("more_room", more_room, 8, false);
+    if (more_room_length == 3 && _wcsicmp(more_room, L"off") == 0) {
+        log(p, VISE_LOG_INFO, "more places for the map's files: switched off, the game's stores stay as they are");
+    } else {
+        uint32_t files[more::kStoreCount]{}, in_first = 0;
+        if (wchar_t first[1024]; wcscpy_s(first, path) == 0) // "stream" beside the list
+            if (wchar_t* const slash = std::wcsrchr(first, L'\\'); slash && wcscpy_s(slash + 1, 1024 - static_cast<size_t>(slash + 1 - first), L"stream") == 0)
+                more::count_kinds(first, files, &in_first);
+        more::g_hand.most = more::most_of_second(in_first);
+        if (has_second)
+            more::count_kinds(second, files);
+        const uint32_t stores = more::room(p, files);
+        log(p, stores == more::kStoreCount ? VISE_LOG_INFO : VISE_LOG_WARN, "more places for the map's files: %u of %zu stores are asked for more when the game makes them (.zdd +%u, .ztd +%u, .zhdat +%u, .ztyp +%u; the map's folders hold %u, %u, %u and %u such files)",
+            stores, more::kStoreCount, more::g_more[0], more::g_more[1], more::g_more[2], more::g_more[3], files[0], files[1], files[2], files[3]);
+    }
     g_new = reinterpret_cast<New>(at(kNew));
     vise_hook_desc_v1 room{};
     room.size = sizeof room;
@@ -1826,8 +1901,10 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     g_square_name = reinterpret_cast<SquareName>(at(kSquareName));
     g_square_want = reinterpret_cast<SquareWant>(at(kSquareWant));
+    g_square_come = reinterpret_cast<SquareCome>(at(kSquareCome));
     if (!put(at(kSquareTable + kSlotSquareName), at(kSquareName), reinterpret_cast<void*>(&on_square_name)) ||
-        !put(at(kSquareTable + kSlotSquareWant), at(kSquareWant), reinterpret_cast<void*>(&on_square_want)))
+        !put(at(kSquareTable + kSlotSquareWant), at(kSquareWant), reinterpret_cast<void*>(&on_square_want)) ||
+        !put(at(kSquareTable + kSlotSquareCome), at(kSquareCome), reinterpret_cast<void*>(&on_square_come)))
         log(p, VISE_LOG_WARN, "NEW PIECES OF THE MAP WILL NOT SHOW: the table of a square is not the one it knows");
     if (g_bare_map)
         log(p, VISE_LOG_INFO, "bare map: %s", !bare::start_bare(p, host) ? "NOT IN PLACE" : "icons and painted areas are kept away, the fog is left alone");

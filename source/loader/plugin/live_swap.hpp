@@ -29,7 +29,7 @@ struct SwapGame {                                                               
     bool (*in_memory)(uint32_t kind, uint32_t slot);
     bool (*on_stage)(uint32_t kind, uint32_t slot);                                 // lists and solids: wanted just now
     float (*reach)(uint32_t kind, uint32_t slot, const float* set);                 // how near the viewer must be (squared); below nothing: never
-    void (*drop)(uint32_t kind, uint32_t slot);                                     // out of memory, if nothing holds it
+    void (*drop)(uint32_t kind, uint32_t slot);                                     // out of memory, if nothing holds it: asked for now, gone a moment later in the same frame or in the next one
     bool (*put)(uint32_t kind, uint32_t slot, uint32_t raw);                        // the file behind this place is that one from now on
     void (*box)(uint32_t kind, uint32_t slot, const float* middle, const uint32_t* size); // three numbers each (a solid has one size)
     int (*users)(uint32_t kind, uint32_t slot, uint32_t* out, int room);            // the lists in memory (or wanted) that need this one: a type list, or a list that is their parent
@@ -44,7 +44,7 @@ struct SwapGame {                                                               
 class LiveSwap {
 public:
     static constexpr uint32_t kList = 0x49, kTypes = 0x4A, kSolid = 0x06, kPicture = 0x05;
-    static constexpr int kOpenAtOnce = 8, kLeave = 600, kGo = 300, kStuck = 60, kCome = 900, kBring = 120, kCopy = 9; // files opened in a frame at least; frames until lists must be gone, files be gone (none has gone for a second: the rest is held by something), lists be back
+    static constexpr int kRest = 1, kHurry = 90, kStill = 45, kOpenAtOnce = 8, kLeave = 600, kGo = 300, kStuck = 10, kCome = 900, kBring = 120, kCopy = 9; // files opened in a frame at least; frames until lists must be gone, files be gone (none has gone for ten frames: the rest is held by something, like the pieces of the game's own map picture), lists be back
     struct News { uint32_t files = 0, left = 0, lists = 0, stayed = 0, painted = 0, fresh = 0; const char* error = ""; std::string held; }; // stayed: lists that did not leave; held: the names of a few files that something still holds
     enum class At { rest, opening, leaving, going, painting, coming, done };
     At at() const { return at_; }
@@ -121,9 +121,9 @@ public:
 private:
     struct File { uint32_t kind = 0, brief = 0, slot = SwapGame::kNone, raw = SwapGame::kNone; uint64_t number = 0; std::string path; bool was = false, fresh = false; };
     struct Box { uint32_t kind = 0; uint64_t number = 0; float v[12]{}; };
-    struct Off { uint32_t kind, slot; float reach; bool was; };                     // taken off the stage: how far it reached, was it in memory
+    struct Off { uint32_t kind, slot; float reach; bool was; int calm = 0; };       // taken off the stage: how far it reached, was it in memory, for how many pictures it has been off
     struct List { uint64_t number; uint32_t brief; };
-    std::vector<File> files_; std::vector<List> stands_; std::vector<Box> boxes_; std::vector<Off> off_; std::string beach_; News news_; At at_ = At::rest; size_t next_ = 0; int turn_ = 0, last_ = 0, copied_ = 0; uint32_t kept_ = 0; std::vector<uint32_t> squares_;
+    std::vector<File> files_; std::vector<List> stands_; std::vector<Box> boxes_; std::vector<Off> off_; std::string beach_; News news_; At at_ = At::rest; size_t next_ = 0; int turn_ = 0, last_ = 0, rest_ = 0, moved_ = 0, copied_ = 0; uint32_t kept_ = 0, least_ = 0; std::vector<uint32_t> squares_;
 
     static std::string_view word(std::string_view& l) { while (!l.empty() && l[0] == ' ') l.remove_prefix(1); const size_t n = std::min(l.find(' '), l.size()); const std::string_view w = l.substr(0, n); l.remove_prefix(std::min(n + 1, l.size())); return w; }
     static bool hex(std::string_view w, uint64_t& v) { const auto r = std::from_chars(w.data(), w.data() + w.size(), v, 16); return !w.empty() && r.ec == std::errc{} && r.ptr == w.data() + w.size(); }
@@ -158,22 +158,25 @@ private:
         }
         // A list cannot leave while another one names it as its parent: they go with it, and theirs too.
         for (size_t i = 0; i < off_.size(); ++i) if (off_[i].kind == kList) { uint32_t who[1024]; const int n = g.users(kList, off_[i].slot, who, 1024); for (int k = 0; k < n; ++k) take_off(g, kList, who[k]); }
-        at_ = At::leaving; turn_ = 0; return false;
+        at_ = At::leaving; turn_ = rest_ = moved_ = 0; least_ = UINT32_MAX; return false;
     }
     bool leave(const SwapGame& g)                                                     // the lists and solids go
     {
-        if (++turn_ % 3) return false;
-        uint32_t n = 0; for (const Off& o : off_) { if (!g.in_memory(o.kind, o.slot) && !g.on_stage(o.kind, o.slot)) continue; if (!g.on_stage(o.kind, o.slot)) g.drop(o.kind, o.slot); n += g.in_memory(o.kind, o.slot) || g.on_stage(o.kind, o.slot); }
-        if (n && turn_ < kLeave) return false;
+        // They go when all of them are off the stage, in one moment, a parent with its children (leavers.hpp). One that does not leave the stage is waited for no longer than kHurry; when nothing at all has gone for kStill, the
+        // rest stays: a list that something holds must not hold up every Save.
+        ++turn_; uint32_t n = 0, on = 0; for (Off& o : off_) if (g.on_stage(o.kind, o.slot)) o.calm = 0, ++on; else ++o.calm;
+        rest_ = on ? 0 : rest_ + 1; n = on;
+        for (const Off& o : off_) if (o.calm && g.in_memory(o.kind, o.slot)) { if (rest_ >= kRest || (turn_ > kHurry && o.calm >= kRest)) g.drop(o.kind, o.slot); ++n; }
+        if (n < least_) { least_ = n; moved_ = turn_; }
+        if (n && turn_ < kLeave && (turn_ < kHurry + kStill || turn_ - moved_ < kStill)) return false;
         news_.stayed = n; at_ = At::going; turn_ = last_ = 0; kept_ = 0; return false;
     }
     bool go(const SwapGame& g)                                                        // the files go, then the new ones take their places
     {
-        if (++turn_ % 3) return false;
-        uint32_t n = 0; news_.held.clear();
+        ++turn_; uint32_t n = 0; news_.held.clear();
         for (const File& f : files_) {
             if (f.kind == kPicture || !g.in_memory(f.kind, f.slot)) continue;
-            g.drop(f.kind, f.slot); if (!g.in_memory(f.kind, f.slot)) continue;
+            g.drop(f.kind, f.slot);
             if (++n <= 4) news_.held += (news_.held.empty() ? "" : " ") + f.path.substr(f.path.rfind('\\') + 1);
         }
         if (n != kept_) kept_ = n, last_ = turn_;

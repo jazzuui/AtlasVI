@@ -1,0 +1,28 @@
+; Skyscrapers: whole buildings with solid walls. Podiums, crowns and roofs come along when one is placed (Towers.parts).
+
+[Buildings > Skyscrapers]
+0xCC75D3D5760EA3C6  Piker Financial Center, 51 x 81 x 247 m
+0xF2DDE001C6F66D6B  Skyscraper, white grid, 68 x 60 x 184 m
+0x507E49729F51DC43  Skyscraper, beige, bent top, 73 x 56 x 182 m
+0xF82A0C9707C78AAF  Skyscraper, two slabs, 79 x 42 x 175 m
+0x7B43E5A8917C634F  Skyscraper, green glass, stepped, 66 x 78 x 174 m
+0xE0B49381E15460F1  Skyscraper, sand colored, 87 x 31 x 174 m
+0xAD04D190EA6652A3  Sahara, 67 x 38 x 166 m
+0x1308692F2DA65C4F  Skyscraper, dark blue glass, 50 x 58 x 165 m
+0xC51DC96DBCE9BB1F  Heath Tower, 66 x 73 x 159 m
+0xCA76F960B4BD1902  Skyscraper, cream stone, antenna, 60 x 34 x 156 m
+0xF2D75BF9AF15928D  Skyscraper, grey grid, 43 x 59 x 152 m
+0xF53EB8DD36226453  Eternity Apartments, 43 x 81 x 147 m
+0xD32F801AB1BA7E60  Skyscraper, black, white balconies, 55 x 52 x 144 m
+0x87246814FEE17CD7  Fenestra Plaza, 64 x 50 x 142 m
+0xB440F42BC88865E2  Skyscraper, white balconies, 44 x 34 x 140 m
+0xD67A1E77A91E489C  Skyscraper, turquoise glass on legs, 38 x 55 x 137 m
+0x76865FE9ABF0D1E5  Rico Huxley Hotels, 85 x 61 x 133 m
+0x59F91C50721EB72C  Skyscraper, wide round, green glass, 61 x 47 x 132 m
+0x72BBCBE131FB759A  Clarissa Hotel, 47 x 42 x 129 m
+0x2034C459B3C1D769  Skyscraper, white, open base, 56 x 36 x 124 m
+0x56B2059E0D2EC0A3  Skyscraper, beige, archway, 71 x 50 x 122 m
+0x6A638AF0CEDCBDAB  Leonida Point, 31 x 59 x 121 m
+0x86812E8DE1D4DCA5  Skyscraper, white, two halves, 35 x 80 x 120 m
+0x8DBE8EAC5D051753  Skyscraper, slim round, green glass, 36 x 36 x 119 m
+0x4471FC73382C47E3  The Borough Condominiums, 78 x 21 x 113 m

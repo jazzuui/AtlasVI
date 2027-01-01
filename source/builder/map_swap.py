@@ -38,7 +38,7 @@ def empty_sea(world, names):
         area = json.load(h)['area']
     plan, add = read(built, area)[:2] if os.path.exists(os.path.join(built, 'plan.json')) else ({}, {})
     sea = plan.get('sea') or {}
-    s, F, out = coast.Sea(list(add), b''.join(add.values()), bool(sea.get('calm_coast', True)), sea.get('zones', [])), coast.Files(moulds), {}
+    s, F, out = coast.Sea(list(add), b''.join(add.values()), bool(sea.get('calm_coast', True)), sea.get('zones', []), coast.lakes(sea)), coast.Files(moulds), {}
     try:
         for f in names:
             kind, n = f[:-4].rsplit('-', 1)

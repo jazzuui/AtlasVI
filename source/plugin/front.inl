@@ -1,8 +1,8 @@
 // front.inl: while the editor is open, or a page of ours lies over the game's pause menu, the game hears no key and no mouse button: no pause menu by Esc, no gun by a number or the wheel
 // The port hands every key to the game as long as the window in front belongs to the game's own program, and the window that takes our keys does. So its question "which window is in front?"
 // is answered with "none" meanwhile. Only the port's own table of borrowed Windows functions is changed, in memory, and only for this one question.
-using FrontWindow = HWND(WINAPI*)(); FrontWindow g_front = nullptr; std::atomic<bool> g_front_held{false}; std::atomic<ULONGLONG> g_front_since{0};
-HWND WINAPI front_window() { return g_open || g_over || g_front_held ? nullptr : g_front(); }
+using FrontWindow = HWND(WINAPI*)(); FrontWindow g_front = nullptr; std::atomic<bool> g_front_held{false}; std::atomic<ULONGLONG> g_front_since{0}; std::atomic<int> g_aside{0}; // the port's own menu has the word (aside.inl): 1 it is on its way, 2 it is open
+HWND WINAPI front_window() { return (g_open && !g_aside) || g_over || g_front_held ? nullptr : g_front(); }
 int swap_borrowed(const char* name, void* now_, void** was) // every place where the program that runs us borrows this function. Says how many there were
 {
     int n = 0;

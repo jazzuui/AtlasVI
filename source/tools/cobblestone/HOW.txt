@@ -1,0 +1,7 @@
+The stones of the cobblestone roads are made out of numbers: every stone has its own width, outline, dome, tilt, height, colour and pits. No photo and no picture of a game is in them.
+
+1. Build both programs with any compiler for C++20, for example:  cl /std:c++20 /O2 /EHsc /utf-8 cobble.cpp   and the same for bc1.cpp
+2. python make.py
+
+That writes the four files in door\pictures. The start script lays them beside the map's own pictures at every start.
+The looks stand in a table in cobble.cpp; "python make.py dents" takes another one of them.

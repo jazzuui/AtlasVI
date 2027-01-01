@@ -11,7 +11,7 @@ bool read_cars(const std::string& t)
 }
 void scooter_tick() { static int told = -2; if (!g_scooter_asked.exchange(false) && told == g_scooter) return; told = g_scooter; cars_send("clearair:scooter", g_scooter == 1 ? "{\"on\":true}" : "{\"on\":false}"); }
 void VISE_CALL scooter_asked(void*, vise_str_view_t, vise_str_view_t) { g_scooter_asked = true; }
-void cars_tick() { scooter_tick(); std::string t; { std::lock_guard g(Park.lock); t.swap(Park.text); } if (!t.empty() && !read_cars(t)) log("[Sculptor] the list of called cars cannot be read"); if (g_open && now() - Park.asked > (E.settings && E.tab == 7 ? 2000 : 20000)) cars_ask(); }
+void cars_tick() { scooter_tick(); std::string t; { std::lock_guard g(Park.lock); t.swap(Park.text); } if (!t.empty() && !read_cars(t)) log("[Sculptor] the list of called cars cannot be read"); if (g_open && now() - Park.asked > (E.settings && !E.player && E.tab.has(7) ? 2000 : 20000)) cars_ask(); }
 bool cars_shown() { return std::any_of(Park.l.begin(), Park.l.end(), [](const Called& c) { return !c.hidden; }); }
 void cars_hide(int id, bool on) // 0 = all. The switch moves at once; what ClearAir answers counts
 {

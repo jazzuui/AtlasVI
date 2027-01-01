@@ -81,7 +81,7 @@ def make(read, types, moulds, out):
         c[k] = v
     p['settings'] = struct.pack('<184f', *c)
     folder = os.path.join(moulds, 'road')
-    M.keep(folder, *M.piece(read(M.ARCHIVE, M.GROUND + M.SHELL[0], M.SHELL[1]), p, PLACES), p)
+    M.keep(folder, *M.piece(read(M.ARCHIVE, M.GROUND + M.SHELL[0], M.SHELL[1]), p, PLACES, second=11.2225), p)      # one picture of asphalt covers 3.35 x 3.35 m, as on the game's own streets
     maker = Maker(folder, 0.0)
     system, graphics = _squares(maker)
     os.makedirs(out)

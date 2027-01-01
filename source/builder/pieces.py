@@ -1,10 +1,12 @@
 """pieces.py: one ground piece, and one file of them. Every piece hangs at sea level and is a grid: the two small sizes 64 x 64 squares, the three big ones 128 x 128."""
 import ctypes
+import functools
 import hashlib
 import json
 import os
 import struct
 
+import sharp
 from formats import GFX, PUT, SYS, U, resource, short
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,18 +14,34 @@ SKIRT = {'lod': 5, 'slod': 9, 'slod2': 18, 'slod3': 32, 'slod4': 60}      # how 
 V, I, FL, D = ctypes.c_void_p, ctypes.c_int, ctypes.c_float, ctypes.c_double
 
 
+@functools.lru_cache(None)
 def fast():
     """the quick part of the work (fast\\*.cpp)"""
     d = ctypes.CDLL(os.path.join(HERE, 'fast', 'fast.dll'))
     C = ctypes.c_char_p
     d.ground_grid.argtypes = [V, V] + [I] * 8 + [D] * 3 + [FL, D, D] + [V, V, V, ctypes.c_int64, V, ctypes.c_int64, V, V, V]
+    d.ground_shade.argtypes = [V, I, V, D, D, I, FL, V, I]
+    d.ground_bend.argtypes = [V, I, V, D, D, FL]
     d.part_land.argtypes, d.part_land.restype = [V, V, I, I, I, I, FL, I, V, C, I, V, C], FL
     d.count_points.argtypes, d.count_points.restype = [I, C, I, V], None
     d.solids.argtypes = [V, V, I, I, D, D, C, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     d.map_square.argtypes = [V] * 4
+    d.part_lakes.argtypes, d.part_lakes.restype = [V, I, I, I, I, I, V], None
     d.set_mouths.argtypes, d.set_mouths.restype = [V, I], None
+    d.ground_rock.argtypes = [V, I, V, ctypes.c_int64, V, ctypes.c_int64, D, D, V, V] + [I] * 4 + [D, I, I, I, D, V, V, ctypes.c_int64, V]
+    d.rock_under.argtypes, d.rock_under.restype = [V, V, I, I, I, I, D, I, V, I, V], None
     d.loose_mesh.argtypes = [I, V, V, V, V, V, I, V, V, V, V, ctypes.c_int64, V, ctypes.c_int64, V, V, V]
+    d.plant_row.argtypes, d.plant_row.restype = [C, I, V, V, FL, I, I, ctypes.c_uint64, ctypes.c_uint32, V, V, V], None
+    d.plants_sort.argtypes = [C, I, V, C, I, D, D, I, I, I, V, V]
+    d.plants_quarters.argtypes, d.plants_quarters.restype = [C, I, FL, FL, V, V], None
+    d.plants_far.argtypes = [C, V, I, V, D, D, I, I, I, I, I, V, V, V]
+    d.plant_pictures.argtypes, d.plant_pictures.restype = [C, I, V, V, V], None
     return d
+
+
+class System(bytearray):
+    """the first part of a model, with the lists of its pointers if they are not the shell's (a piece with rock has more parts)"""
+    own = big = None
 
 
 class Maker:
@@ -33,10 +51,12 @@ class Maker:
         def read(n):
             with open(os.path.join(moulds, n), 'rb') as h:
                 return h.read()
-        self.system, self.head = read('piece.bin'), read('head.bin')
+        self.system, self.head = sharp.right(read('piece.bin')), read('head.bin')
         q = json.loads(read('piece.json'))
         self.at, self.own, self.big, self.order, self.flags, self.last = (q[k] for k in ('at', 'own', 'big', 'order', 'flags', 'last'))
         self.ids, self.d, self.flat, self.kept = (I * 23)(*q['ids']), fast(), (FL * 1)(flat), {}
+        self.rock = None                                           # rock.Rock for this block, if the plan has rock
+        self.soft = (FL * len(q['soft']))(*q['soft']) if q.get('soft') else None      # moulds from before the soft greens have none: their pieces stay as they were
         self.sand, self.points, self.index = (ctypes.c_uint8 * 4)(0, 0, 0, 255), (ctypes.c_uint8 * (4 << 20))(), (ctypes.c_uint8 * (2 << 20))()
 
     def _fill(self, level, x, y, wide, high, land):
@@ -47,6 +67,16 @@ class Maker:
         k = self.d.ground_grid(heights, paints, w, h, x - x0, y - y0, n, n, wide // n, high // n, x + wide / 2 - x0, y + high / 2 - y0, 0.0, SKIRT[level], u, v, self.head, self.ids, self.points, len(self.points), self.index, len(self.index), o, off, q)
         if k <= 0:
             raise ValueError('a piece of ground could not be made (%d)' % k)
+        # the untouched sea floor too: AtlasVI raises land out of it while the game runs, and its light would count twice
+        if self.soft and self.d.ground_shade(self.points, k, off, x + wide / 2, y + high / 2, wide // n, self.flat[0], self.soft, len(self.soft)) != k:
+            raise ValueError('the greens of a piece of ground could not be made')
+        # an older map has no soft light, but its pictures shall not stand in rows either. Its flat pieces are used again every 512 m and stay straight, as the sea bed of a bent piece does (bend.hpp)
+        if land and not self.soft and self.d.ground_bend(self.points, k, off, x + wide / 2, y + high / 2, self.flat[0]) != k:
+            raise ValueError('the pictures of a piece of ground could not be laid')
+        if land and self.rock:                                     # where the piece has rock, that is a part of its own
+            got = self.rock.cut(o, off, q, x + wide / 2, y + high / 2, wide // n)
+            if got:
+                return got
         return self.finish(o, off, q)
 
     def finish(self, o, off, q, box=None):
@@ -79,14 +109,19 @@ class Maker:
     def body(self, name, level, x, y, wide, high, land=None):
         """one piece, x and y = its south-west corner in the world: its two parts. land: None = the flat sea bed, else (heights, paints, their width and height, the world's x and y of their first point)"""
         key = (level, wide, high, x % 512, y % 512)
-        got = self.kept.get(key) if land is None else None
+        again = land is None and not self.soft                     # flat pieces repeat every 512 m; those with soft light do not: their pictures lie at their own place of the world
+        got = self.kept.get(key) if again else None
         if got is None:
             got = self._fill(level, x, y, wide, high, land)
-            if land is None:
+            if again:
                 self.kept[key] = got
-        S, n = bytearray(got[0]), (name + '.#dr').encode()
+        S, n, other = System(got[0]), (name + '.#dr').encode(), got[2] if len(got) > 2 else None
         assert len(n) < 32
         S[self.at['name']:self.at['name'] + 32] = n.ljust(32, b'\0')
+        if other:
+            S.own, S.big = other['own'], other['big']
+            if len(n) < 26:
+                S[self.at['name'] + 26:self.at['name'] + 32] = other['mark']
         return S, got[1]
 
     def file(self, models, lone=False):
@@ -111,9 +146,9 @@ class Maker:
             S += bytes(-len(S) % 16)
             G += bytes(-len(G) % 256)
             at, far = len(S), len(G)
-            for e in self.big:
+            for e in getattr(s, 'big', None) or self.big:
                 PUT('<Q', s, e, U('<Q', s, e)[0] + far)
-            for e in self.own:
+            for e in getattr(s, 'own', None) or self.own:
                 PUT('<Q', s, e, U('<Q', s, e)[0] + at)
             PUT('<Q', s, 8, 0)                              # only the dictionary itself has a map of its pages
             PUT('<Q', S, ways + 8 * k, SYS + at)

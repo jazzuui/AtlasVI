@@ -36,14 +36,231 @@ const uint8_t* record_of(uint32_t file) // the streamer's record of a file (28 b
     for (uint32_t i = 0; i < n; ++i) if ((field<uint32_t>(l, 28ull * i) & 0x0FFFFFFF) == file) return l + 28ull * i;
     return nullptr;
 }
-// Out of memory, if nothing holds it. (0x4D9ED60 is the opposite: its mark counts as one more holder.)
-void evict(uint32_t kind, uint32_t slot)
+#ifdef ATLASVI_TRACE
+constexpr uint64_t kTouch = 0x04D9EDF0; constexpr uint8_t kTouchIs[] = {0x81, 0xE2, 0xFF, 0xFF, 0xFF, 0x0F, 0x81, 0xFA, 0xFF, 0xFF, 0xFF, 0x0F}; void (*g_touch)(void*, uint32_t) = nullptr; vise_handle_t g_touch_hook{};
+std::atomic<uint32_t> g_watch[4]{}; struct Stack { uint32_t file; int n; uint64_t at[14]; std::atomic<uint32_t> times; }; Stack g_stacks[24]; std::atomic<int> g_stack_count{0}; SRWLOCK g_stack_lock = SRWLOCK_INIT; std::vector<std::pair<uint32_t, int>> g_tries;
+void on_touch(void* m, uint32_t file)
 {
-    const uint32_t file = field<uint32_t>(module_of(kind), 8) + slot;
-    if (!there(file)) return;
-    const uint8_t* const e = record_of(file); if (!e || field<uint16_t>(e, 0xC) || field<uint16_t>(e, 0xE) || field<uint16_t>(e, 0x14) || e[0x19] & 0xF1) return;
-    if (fn<uint32_t (*)(uint32_t, uint32_t)>(0x0503F4F0)(field<uint32_t>(module_of(kind), 0xC), slot)) return;
+    const uint32_t f = file & 0x0FFFFFFF; for (auto& w : g_watch) if (f && w.load(std::memory_order_relaxed) == f) {
+        void* a[14]; const int n = RtlCaptureStackBackTrace(1, 14, a, nullptr); AcquireSRWLockExclusive(&g_stack_lock); const int c = g_stack_count.load(); int k = 0; for (; k < c; ++k) if (g_stacks[k].file == f && g_stacks[k].n == n && std::equal(a, a + n, g_stacks[k].at, [](void* p, uint64_t q) { return reinterpret_cast<uint64_t>(p) - g_base == q; })) break;
+        if (k < c) ++g_stacks[k].times; else if (c < 24) { Stack& o = g_stacks[c]; o.file = f; o.n = n; for (int i = 0; i < n; ++i) o.at[i] = reinterpret_cast<uint64_t>(a[i]) - g_base; o.times = 1; g_stack_count = c + 1; } ReleaseSRWLockExclusive(&g_stack_lock); break; }
+    g_touch(m, file);
+}
+void tried(uint32_t file, const char* why) // a list that did not leave when asked to
+{
+    auto q = std::find_if(g_tries.begin(), g_tries.end(), [&](const auto& t) { return t.first == file; }); if (q == g_tries.end()) { g_tries.push_back({file, 0}); q = g_tries.end() - 1; } ++q->second; if (q->second == 1 || q->second == 10) log(g_plugin.load(std::memory_order_acquire), VISE_LOG_INFO, "TRACE: file %u did not leave, try %d: %s", file, q->second, why);
+    if (q->second == 6) for (auto& w : g_watch) if (!w.load()) { w = file; break; }
+}
+void trace_told()
+{
+    const int c = g_stack_count.load(); for (int k = 0; k < c; ++k) { char t[400]; int n = std::snprintf(t, sizeof t, "TRACE: file %u marked %u times by", g_stacks[k].file, g_stacks[k].times.load()); for (int i = 0; i < g_stacks[k].n; ++i) n += std::snprintf(t + n, sizeof t - static_cast<size_t>(n), " %llX", static_cast<unsigned long long>(g_stacks[k].at[i])); log(g_plugin.load(std::memory_order_acquire), VISE_LOG_INFO, "%s", t); }
+    g_stack_count = 0; g_tries.clear(); for (auto& w : g_watch) w = 0;
+}
+#endif
+// The helpers that draw: 0x43C4370 draws one part of a picture, and [0x9C3BE50] parts still wait for a helper.
+std::atomic<int> g_drawing{0}; void (*g_draw_job)(void*, void*, void*) = nullptr; vise_handle_t g_draw_job_hook{}; constexpr uint32_t kPartsWait = 0x09C3BE50;
+constexpr uint64_t kDrawJob = 0x043C4370; constexpr uint8_t kDrawJobIs[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28};
+#ifndef ATLASVI_TRACE
+void on_draw_job(void* a, void* b, void* c) { g_drawing.fetch_add(1); g_draw_job(a, b, c); g_drawing.fetch_sub(1); }
+#endif
+bool picture_done() // nobody draws, for a tenth of a millisecond on end. A slow PC may need long for a picture: a quarter of a second at most, then the next picture is asked
+{
+    LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0); int64_t since = t0.QuadPart;
+    for (;;) {
+        const bool busy = g_drawing.load(std::memory_order_acquire) > 0 || at<volatile uint32_t>(kPartsWait) > 0; QueryPerformanceCounter(&t); if (busy) since = t.QuadPart; else if ((t.QuadPart - since) * 10000 >= f.QuadPart) return true;
+        if ((t.QuadPart - t0.QuadPart) * 4 > f.QuadPart) return false; if (busy) SwitchToThread(); else YieldProcessor();
+    }
+}
+#ifdef ATLASVI_TRACE
+// What was thrown out last and the memory it lay in. When the game draws a thing whose file has gone, the numbers of the fault lead back to it: written to %ATLASVI_TRACE_FILE%.
+struct Gone { uint32_t kind, slot; uint64_t when; uint32_t n; struct { uint64_t at, size; } part[9]; }; Gone g_gone[4096]; std::atomic<uint32_t> g_gone_n{0}; uint32_t g_drawn_at[17]{};
+struct Named { uint32_t kind, slot; uint64_t number; }; Named g_named[8192]; std::atomic<uint32_t> g_named_n{0};
+void line(int what, int more);
+std::atomic<int> g_swapping{0}; int slower() { static const int us = [] { char t[20]; return GetEnvironmentVariableA("ATLASVI_TRACE_SLOW", t, 20) ? std::atoi(t) : 0; }(); return us; }
+// What each drawing helper has in its hands: 2,048 places for pictures and buffers. After a file has been taken out: which of them did that spoil?
+std::atomic<uint8_t*> g_hands[64]{}; void trace_write(const char* t, DWORD n) noexcept; uint64_t name_of(uint32_t kind, uint32_t slot);
+void know_hands(void* mine) noexcept { static thread_local void* known = nullptr; if (known == mine) return; if (uint8_t* const h = static_cast<uint8_t*>(mine)) { known = mine; for (auto& g : g_hands) { uint8_t* none = nullptr; if (g.load() == h || g.compare_exchange_strong(none, h)) break; } } }
+struct Held1 { uint64_t at, was[8]; uint32_t place, hand; }; Held1 g_held1[20000]; uint32_t g_held1_n = 0;
+void hands_before() noexcept
+{
+    g_held1_n = 0; for (uint32_t h = 0; h < 64; ++h) if (uint8_t* const c = g_hands[h].load()) for (uint32_t i = 0; i < 2048 && g_held1_n < std::size(g_held1); ++i) { __try { const uint64_t v = *reinterpret_cast<const uint64_t*>(c + 0x40 + 8ull * i); if (v < 0x10000 || v >> 47) continue; Held1& q = g_held1[g_held1_n]; q.at = v; q.place = i; q.hand = h; std::memcpy(q.was, reinterpret_cast<const void*>(v), 64); ++g_held1_n; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+}
+void hands_after(uint32_t kind, uint32_t slot) noexcept
+{
+    static int told = 0; char t[900]; for (uint32_t k = 0; k < g_held1_n && told < 60; ++k) { const Held1& q = g_held1[k]; __try { uint64_t is[8]; std::memcpy(is, reinterpret_cast<const void*>(q.at), 64); if (is[3] == q.was[3]) continue; ++told; const int n = std::snprintf(t, sizeof t, "\r\nSPOILT place %X in hand %u, object %llX, by file kind %X place %u number %016llX\r\n  before %llX %llX %llX %llX %llX %llX %llX %llX\r\n  after  %llX %llX %llX %llX %llX %llX %llX %llX\r\n", q.place, q.hand, q.at, kind, slot, name_of(kind, slot), q.was[0], q.was[1], q.was[2], q.was[3], q.was[4], q.was[5], q.was[6], q.was[7], is[0], is[1], is[2], is[3], is[4], is[5], is[6], is[7]); trace_write(t, static_cast<DWORD>(n)); } __except (EXCEPTION_EXECUTE_HANDLER) { ++told; const int n = std::snprintf(t, sizeof t, "\r\nSPOILT place %X in hand %u, object %llX cannot be read any more, by file kind %X place %u\r\n", q.place, q.hand, q.at, kind, slot); trace_write(t, static_cast<DWORD>(n)); } }
+}
+void on_draw_job(void* a, void* b, void* c) { know_hands(b); g_drawing.fetch_add(1); line(9, 0); if (g_swapping.load() == 2 || g_swapping.load() == 3) if (const int us = slower()) { LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0); do QueryPerformanceCounter(&t); while ((t.QuadPart - t0.QuadPart) * 1000000 < f.QuadPart * us); } g_draw_job(a, b, c); line(10, 0); g_drawing.fetch_sub(1); }
+uint32_t parts_of(uint32_t kind, uint32_t slot, Gone& g) noexcept // the memory a loaded file lies in
+{
+    g.kind = kind, g.slot = slot, g.n = 0;
+    __try {
+        uint8_t* const m = static_cast<uint8_t*>(module_of(kind)); uint8_t* const all = m ? field<uint8_t*>(m, 0x38) : nullptr; if (!all || field<uint32_t>(m, 0x40) < 8 || slot >= field<uint32_t>(m, 0x48)) return 0;
+        const uint8_t* const object = *reinterpret_cast<uint8_t**>(all + static_cast<size_t>(field<uint32_t>(m, 0x40)) * slot); if (!object || reinterpret_cast<uint64_t>(object) >> 47) return 0;
+        const uint8_t* const map = field<const uint8_t*>(object, 8); if (!map || reinterpret_cast<uint64_t>(map) >> 47 || map[8] > 8 || map[9] > 8) return 0;
+        for (uint32_t i = 0; i < static_cast<uint32_t>(map[8]) + map[9] && i < 9; ++i) { const uint64_t b = field<uint64_t>(map, 0x10 + 8ull * i); const bool big = b >> 63 != 0; g.part[g.n++] = {big ? b & 0x00007FFFFFFF0000ull : b & 0x0000FFFFFFFFFFFFull, big ? (b & 0xFFFF) << 16 : (b >> 48) * 16}; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g.n = 0; }
+    return g.n;
+}
+uint64_t name_of(uint32_t kind, uint32_t slot) { const uint32_t n = std::min<uint32_t>(g_named_n.load(), 8192); for (uint32_t i = 0; i < n; ++i) if (g_named[i].kind == kind && g_named[i].slot == slot) return g_named[i].number; return 0; }
+void trace_write(const char* t, DWORD n) noexcept { static HANDLE f = INVALID_HANDLE_VALUE; if (f == INVALID_HANDLE_VALUE) { char p[500]; const DWORD c = GetEnvironmentVariableA("ATLASVI_TRACE_FILE", p, 500); if (!c || c >= 500) return; f = CreateFileA(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr); } DWORD done; WriteFile(f, t, n, &done, nullptr); }
+struct Freed { uint64_t at; uint32_t when, who; uint32_t by[7]; }; std::vector<Freed> g_freed; std::atomic<uint64_t> g_freed_n{0}; void (*g_free)(void*) = nullptr; vise_handle_t g_free_hook{}; constexpr uint64_t kFree = 0x3AB0; constexpr uint8_t kFreeIs[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x85, 0xC9};
+void on_free(void* p) noexcept
+{
+    if (p && !g_freed.empty()) { Freed& f = g_freed[g_freed_n.fetch_add(1) % g_freed.size()]; f.at = reinterpret_cast<uint64_t>(p); f.when = GetTickCount(); f.who = GetCurrentThreadId(); void* a[7]{}; const USHORT n = RtlCaptureStackBackTrace(1, 7, a, nullptr); for (USHORT i = 0; i < 7; ++i) f.by[i] = i < n ? static_cast<uint32_t>(std::min<uint64_t>(reinterpret_cast<uint64_t>(a[i]) - g_base, 0xFFFFFFFF)) : 0; }
+    g_free(p);
+}
+void lines_out() noexcept;
+LONG CALLBACK on_fault(EXCEPTION_POINTERS* e) noexcept
+{
+    static std::atomic<int> times{0}; const uint64_t ip = e->ContextRecord->Rip - g_base; if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || ip != 0x04D9F055 || times.fetch_add(1) > 3) return EXCEPTION_CONTINUE_SEARCH;
+    char t[1600]; const auto say = [&](const char* f, auto... v) { const int n = std::snprintf(t, sizeof t, f, v...); trace_write(t, static_cast<DWORD>(n)); };
+    __try {
+        const uint64_t cb = field<uint64_t>(reinterpret_cast<const void*>(e->ContextRecord->Rbx + e->ContextRecord->R15 * 8 - 0x12740), 0); const uint64_t now = GetTickCount64();
+        say("FAULT: settings at %llX, place %llX, drawing helpers at work %d, thrown out so far %u\r\n", cb, e->ContextRecord->R15, g_drawing.load(), g_gone_n.load());
+        for (int k = 0; k < 8; ++k) say("  +%02X %016llX\r\n", 8 * k, field<uint64_t>(reinterpret_cast<const void*>(cb), 8ull * k));
+        { const CONTEXT& c = *e->ContextRecord; say("  thread %u, context %llX, shader %llX (slots %u, %u, %u) which %llu\r\n  way:", GetCurrentThreadId(), c.Rbx, c.Rdi, field<uint8_t>(reinterpret_cast<const void*>(c.Rdi), 0xB), field<uint8_t>(reinterpret_cast<const void*>(c.Rdi), 0xD), field<uint8_t>(reinterpret_cast<const void*>(c.Rdi), 0xF), c.Rbp);
+          CONTEXT w = c; for (int i = 0; i < 24; ++i) { DWORD64 b = 0; const PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(w.Rip, &b, nullptr); if (f) { void* h = nullptr; DWORD64 est = 0; RtlVirtualUnwind(0, b, w.Rip, f, &w, &h, &est, nullptr); } else { w.Rip = *reinterpret_cast<const uint64_t*>(w.Rsp); w.Rsp += 8; } if (!w.Rip) break; say(" %llX", w.Rip - g_base); } say("\r\n");
+          { MEMORY_BASIC_INFORMATION m{}; VirtualQuery(reinterpret_cast<const void*>(cb), &m, sizeof m); say("  region %llX of %llX, %llu bytes, kind %lX\r\n", reinterpret_cast<uint64_t>(m.BaseAddress), reinterpret_cast<uint64_t>(m.AllocationBase), static_cast<uint64_t>(m.RegionSize), m.Type); HMODULE h = nullptr; char name[300] = "?"; if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(field<uint64_t>(reinterpret_cast<const void*>(cb), 0)), &h)) GetModuleFileNameA(h, name, 300); const char* const last = std::strrchr(name, 0x5C); say("  its first number lies in %s + %llX\r\n", last ? last + 1 : name, h ? field<uint64_t>(reinterpret_cast<const void*>(cb), 0) - reinterpret_cast<uint64_t>(h) : 0ull); }
+          { int hands = 0; for (const auto& g : g_hands) hands += g.load() != nullptr; int had = 0; for (uint32_t k = 0; k < g_held1_n; ++k) if (g_held1[k].at == cb) { if (had++ < 3) say("  it was in hand %u at place %X before the last file went: %llX %llX %llX %llX\r\n", g_held1[k].hand, g_held1[k].place, g_held1[k].was[0], g_held1[k].was[1], g_held1[k].was[2], g_held1[k].was[3]); } say("  %d hands known, %u things in them before the last file went, this one %d times\r\n", hands, g_held1_n, had); }
+          const uint64_t total = g_freed_n.load(), room = g_freed.size(); int told = 0; const uint32_t t0 = GetTickCount(); say("  given back so far: %llu blocks\r\n", total);
+          for (uint64_t i = total; room && i > (total > room ? total - room : 0) && told < 12; --i) { const Freed& f = g_freed[(i - 1) % room]; if (cb - f.at < 0x40) { ++told; say("  GIVEN BACK %llX (it is %llX in), %u ms ago, thread %u, by %X %X %X %X %X %X %X\r\n", f.at, cb - f.at, t0 - f.when, f.who, f.by[0], f.by[1], f.by[2], f.by[3], f.by[4], f.by[5], f.by[6]); } } }
+        const uint32_t all = g_gone_n.load(); bool found = false;
+        for (uint32_t i = all > 4096 ? all - 4096 : 0; i < all; ++i) { const Gone& g = g_gone[i % 4096]; for (uint32_t k = 0; k < g.n; ++k) if (cb - g.part[k].at < g.part[k].size) { found = true; say("  it lay in file kind %X place %u number %016llX, part %u, thrown out %llu ms ago\r\n", g.kind, g.slot, name_of(g.kind, g.slot), k, now - g.when); } }
+        for (uint32_t kind = 0; kind < 0x60; ++kind) { const uint8_t* const m = static_cast<const uint8_t*>(module_of(kind)); if (!m) continue; const uint32_t used = field<uint32_t>(m, 0x48); if (used > 200000) continue; for (uint32_t s = 0; s < used; ++s) { Gone g; if (!parts_of(kind, s, g)) continue; for (uint32_t k = 0; k < g.n; ++k) if (cb - g.part[k].at < g.part[k].size) say("  it lies in the loaded file kind %X place %u number %016llX, part %u (%llX, %llu bytes)\r\n", kind, s, name_of(kind, s), k, g.part[k].at, g.part[k].size); } }
+        if (!found) say("  none of the files we threw out\r\n");
+        say("  the last ones out:\r\n"); for (uint32_t i = all > 40 ? all - 40 : 0; i < all; ++i) { const Gone& g = g_gone[i % 4096]; say("   kind %X place %u number %016llX, %llu ms ago, %u parts, %llX\r\n", g.kind, g.slot, name_of(g.kind, g.slot), now - g.when, g.n, g.n ? g.part[0].at : 0ull); }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { say("  (more could not be read)\r\n"); }
+    static std::atomic<int> once{0}; if (!once.fetch_add(1)) lines_out(); return EXCEPTION_CONTINUE_SEARCH;
+}
+// The frame's order: when the marks "this file was drawn" are wiped and set again, when the game takes files out (one slot of the frame for each kind), when it draws, when our own step runs. Every 20 seconds twelve frames go into the trace file, and forty when files are exchanged.
+struct Line { int64_t at; uint16_t what, more; uint32_t who; }; Line g_line[1 << 16]; std::atomic<uint32_t> g_line_n{0}; std::atomic<int> g_line_frames{0};
+void line(int what, int more) { if (g_line_frames.load(std::memory_order_relaxed) <= 0) return; const uint32_t i = g_line_n.fetch_add(1); if (i < std::size(g_line)) { LARGE_INTEGER t; QueryPerformanceCounter(&t); g_line[i] = {t.QuadPart, static_cast<uint16_t>(what), static_cast<uint16_t>(more), GetCurrentThreadId()}; } }
+void (*g_gather)(void*, void*) = nullptr; int (*g_put_in)(void*, int) = nullptr; vise_handle_t g_line_hooks[4]{};
+void on_gather(void* a, void* b) { line(5, 0); g_gather(a, b); line(6, 0); }
+int on_put_in(void* a, int type) { line(7, type); const int r = g_put_in(a, type); line(8, type); return r; }
+constexpr uint8_t kGatherIs[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x20}, kPutInIs[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0xB8, 0x48, 0xA0, 0x00, 0x00};
+std::atomic<uint32_t> g_line_from{0};
+void lines_out() noexcept
+{
+    __try {
+        LARGE_INTEGER f; QueryPerformanceFrequency(&f); const uint32_t all = std::min<uint32_t>(g_line_n.load(), static_cast<uint32_t>(std::size(g_line))), from = g_line_from.exchange(all); const int64_t zero = all > from ? g_line[from].at : 0; char t[200]; int c = std::snprintf(t, sizeof t, "\r\nFRAMES (up to the fault)"); trace_write(t, static_cast<DWORD>(c));
+        static const char* const kWhat[] = {"", "out(", "out)", "begin(", "begin)", "gather(", "gather)", "in(", "in)", "draw(", "draw)", "STEP(", "STEP)", "WIPED", "MARKED", "", "THROWN"};
+        for (uint32_t i = from; i < all; ++i) { const Line& q = g_line[i]; if (q.what == 15) c = std::snprintf(t, sizeof t, "\r\n%8.2f |", static_cast<double>(q.at - zero) * 1000 / static_cast<double>(f.QuadPart)); else c = std::snprintf(t, sizeof t, " %.2f %s%d@%u", static_cast<double>(q.at - zero) * 1000 / static_cast<double>(f.QuadPart), kWhat[q.what], q.more, q.who % 1000); trace_write(t, static_cast<DWORD>(c)); }
+        trace_write("\r\n", 2);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+DWORD WINAPI line_thread(void*) noexcept
+{
+    static uint32_t ever[503][128], always[503][128]; LARGE_INTEGER f; QueryPerformanceFrequency(&f);
+    for (int round = 0; round < 100000; ++round) {
+        for (int i = 0; i < 2000 && !g_line_frames.load(); ++i) Sleep(10); const bool asked = g_line_frames.load() > 0;
+        __try {
+            const uint8_t* const mgr = at<const uint8_t*>(0x0764B240); if (!mgr || g_line_n.load() > 60000) continue;
+            struct Mark { const volatile uint32_t* w; uint32_t bit; }; static Mark m[24]; static int n = 0;
+            if (!asked || !n) { // which marks come and go?
+                std::memset(ever, 0, sizeof ever); std::memset(always, 0xFF, sizeof always); n = 0;
+                for (int k = 0; k < 60; ++k) { for (int b = 0; b < 503; ++b) { const uint32_t* const w = field<const uint32_t*>(mgr, b * 160 + 0x58); if (w) for (int i = 0; i < 128; ++i) { const uint32_t v = w[i]; ever[b][i] |= v; always[b][i] &= v; } } Sleep(1); }
+                for (int b = 0; b < 503 && n < 24; b += 1) for (int i = 0; i < 128 && n < 24; ++i) if (const uint32_t v = ever[b][i] & ~always[b][i]) { m[n++] = {field<const uint32_t*>(mgr, b * 160 + 0x58) + i, v & (0u - v)}; break; }
+            }
+            if (!asked) g_line_frames.store(12); uint32_t frame = at<uint32_t>(0x0764AA00); int had = n; const ULONGLONG end = GetTickCount64() + 3000; line(15, 0);
+            while (g_line_frames.load() > 0 && GetTickCount64() < end) { int now = 0; for (int i = 0; i < n; ++i) now += (*m[i].w & m[i].bit) != 0; if (now != had) { if (!now || !had || now == n || had == n) line(now < had ? 13 : 14, now); had = now; } if (const uint32_t fr = at<uint32_t>(0x0764AA00); fr != frame) { frame = fr; g_line_frames.fetch_sub(1); line(15, 0); } }
+            g_line_frames.store(0); Sleep(30); const uint32_t all = std::min<uint32_t>(g_line_n.load(), static_cast<uint32_t>(std::size(g_line))); const uint32_t from = g_line_from.exchange(all); int64_t zero = all > from ? g_line[from].at : 0; char t[200]; int c = std::snprintf(t, sizeof t, "\r\nFRAMES (%s, %d marks watched)", asked ? "an exchange" : "quiet", n); trace_write(t, static_cast<DWORD>(c));
+            for (uint32_t i = from; i < all; ++i) { const Line& q = g_line[i]; if (q.what == 15) { c = std::snprintf(t, sizeof t, "\r\n%8.2f |", static_cast<double>(q.at - zero) * 1000 / static_cast<double>(f.QuadPart)); trace_write(t, static_cast<DWORD>(c)); static_cast<void>(0); }
+                else { static const char* const kWhat[] = {"", "out(", "out)", "begin(", "begin)", "gather(", "gather)", "in(", "in)", "draw(", "draw)", "STEP(", "STEP)", "WIPED", "MARKED", "", "THROWN"}; c = std::snprintf(t, sizeof t, " %.2f %s%d@%u", static_cast<double>(q.at - zero) * 1000 / static_cast<double>(f.QuadPart), kWhat[q.what], q.more, q.who % 1000); trace_write(t, static_cast<DWORD>(c)); } }
+        } __except (EXCEPTION_EXECUTE_HANDLER) { g_line_frames.store(0); }
+    }
+    return 0;
+}
+bool start_line(const vise_host_api_v1* host)
+{
+    struct One { uint64_t rva; void* mine; void** was; const uint8_t* is; uint32_t n; } all[] = {{0x009D93F0, reinterpret_cast<void*>(&on_gather), reinterpret_cast<void**>(&g_gather), kGatherIs, sizeof kGatherIs}, {0x009D9750, reinterpret_cast<void*>(&on_put_in), reinterpret_cast<void**>(&g_put_in), kPutInIs, sizeof kPutInIs}};
+    bool good = true; for (int i = 0; i < 2; ++i) { vise_hook_desc_v1 d{}; d.size = sizeof d; d.target_rva = all[i].rva; d.detour = all[i].mine; d.original = all[i].was; d.expected = all[i].is; d.expected_len = all[i].n; good &= hook::set(host, kName, d, &g_line_hooks[i]); }
+    g_freed.resize(1u << 20); { vise_hook_desc_v1 d{}; d.size = sizeof d; d.target_rva = kFree; d.detour = reinterpret_cast<void*>(&on_free); d.original = reinterpret_cast<void**>(&g_free); d.expected = kFreeIs; d.expected_len = sizeof kFreeIs; log(g_plugin.load(std::memory_order_acquire), VISE_LOG_INFO, "TRACE: blocks given back %s", hook::set(host, kName, d, &g_free_hook) ? "are counted" : "CANNOT BE COUNTED"); }
+    if (const HANDLE h = CreateThread(nullptr, 0, line_thread, nullptr, 0, nullptr)) CloseHandle(h); return good;
+}
+#endif
+// Out of memory, if nothing holds it. (0x4D9ED60 is the opposite: its mark counts as one more holder.) Only in the game's own moment for the file: leavers.hpp.
+bool g_moments = false; // the game tells when files may go, and when a picture is drawn (hook_moments)
+constexpr uint64_t kFiles = 0x0764B240, kPictureNow = 0x0764AA00; // the streamer; the number of the picture
+bool drawn_from(uint32_t kind, uint32_t slot) noexcept // the game's own rule (0x503F600), without those who hold it: the record's stamp says "until picture so and so", or the mark of this picture is set
+{
+    __try {
+        const uint32_t file = field<uint32_t>(module_of(kind), 8) + slot; const uint8_t* const e = there(file) ? record_of(file) : nullptr; if (!e) return false;
+        const uint32_t until = field<uint32_t>(e, 8); if (!(until >> 31)) { const int32_t left = static_cast<int32_t>((until - at<uint32_t>(kPictureNow)) << 1) >> 1; if (left >= 1 && left <= 3) return true; }
+        const uint32_t q = file / 503, bank = file % 503; const uint32_t* const marks = field<const uint32_t*>(at<const uint8_t*>(kFiles), 0x58 + 160ull * bank); return marks && marks[q >> 5] >> (q & 31) & 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// A list on the stage has no stamp. In the first picture after it left the stage it gets one, "used until three pictures from now", and then again and again as long as anybody sees it: by the game's own rule what shows never
+// goes, and a list that missed its very first picture stayed for good. (The game itself lets only lists go that are far away.) What the stamp is good for, that nobody draws from it any more, picture_done() has seen to.
+bool held_now(uint32_t kind, uint32_t slot) // held by something; what is no list also when it was drawn in this picture or a moment ago
+{
+    const uint32_t stamp = g_moments && kind == kPlacement && drawn_from(kind, slot);
+    const uint32_t file = field<uint32_t>(module_of(kind), 8) + slot; const uint8_t* const e = there(file) ? record_of(file) : nullptr;
+    return !e || field<uint16_t>(e, 0xC) || field<uint16_t>(e, 0xE) || field<uint16_t>(e, 0x14) || e[0x19] & 0xF1 || fn<uint32_t (*)(uint32_t, uint32_t)>(0x0503F4F0)(field<uint32_t>(module_of(kind), 0xC), slot) > stamp;
+}
+bool take_out(uint32_t kind, uint32_t slot) // true: it has gone
+{
+    const uint32_t file = field<uint32_t>(module_of(kind), 8) + slot; if (!there(file)) return true;
+    if (held_now(kind, slot)) {
+#ifdef ATLASVI_TRACE
+        tried(file, "held or marked as used");
+#endif
+        return false;
+    }
+#ifdef ATLASVI_TRACE
+    { Gone& g = g_gone[g_gone_n.load() % 4096]; (void)parts_of(kind, slot, g); g.when = GetTickCount64(); g_gone_n.fetch_add(1); line(16, static_cast<int>(kind)); ++g_drawn_at[std::clamp(g_drawing.load() + static_cast<int>(at<uint32_t>(0x09C3BE50)), 0, 16)]; }
+#endif
+#ifdef ATLASVI_TRACE
+    hands_before(); fn<uint32_t (*)(uint32_t)>(0x04F665E0)(file); hands_after(kind, slot);
+#else
     fn<uint32_t (*)(uint32_t)>(0x04F665E0)(file);
+#endif
+    return !there(file);
+}
+bool on_the_stage(uint32_t kind, uint32_t slot) { return (kind == kPlacement || kind == 6) && (list_of<uint16_t>(boxes_of(static_cast<uint8_t>(kind)), 0x18)[slot] & 1); }
+// The moments: 0x9D94A0 takes out what waits under a number, 0x9DA980 begins the look through the files (the marks of this picture are complete, and not wiped yet), 0x55AEDA0 says whether anything waits under a number: a
+// moment nobody waits for is left out of the frame. They run on the game's helpers, one after the other.
+atlasvi::Leavers g_leavers; SRWLOCK g_leavers_lock = SRWLOCK_INIT; std::atomic<uint32_t> g_leavers_wait{0}, g_left{0}; int (*g_take_out)(void*, int) = nullptr; void (*g_begin)(void*) = nullptr; bool (*g_waits)(void*, int) = nullptr; vise_handle_t g_moment_hooks[3]{};
+constexpr atlasvi::LeaverGame kLeaverGame{&held_now, &on_the_stage, &take_out, &picture_done};
+constexpr uint64_t kTakeOut = 0x009D94A0, kBegin = 0x009DA980, kWaits = 0x055AEDA0; constexpr uint8_t kTakeOutIs[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0xB8, 0x48, 0x80, 0x00, 0x00}, kBeginIs[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8D, 0x7C, 0x24, 0x24}, kWaitsIs[] = {0x48, 0x63, 0xC2, 0x48, 0x8B, 0x84, 0xC1, 0xB0, 0x67, 0x01, 0x00, 0x48, 0x85, 0xC0};
+void evict(uint32_t kind, uint32_t slot) // this file should go
+{
+    const uint32_t file = field<uint32_t>(module_of(kind), 8) + slot; const uint8_t* const e = there(file) ? record_of(file) : nullptr; if (!e) return;
+    if (!g_moments) { (void)take_out(kind, slot); return; } // the game does not tell its moments: right away, as before 1.2.5
+    const uint32_t moment = field<uint16_t>(e, 0x1A) & 0x1F; AcquireSRWLockExclusive(&g_leavers_lock); g_leavers.add(moment, kind, slot); g_leavers_wait.fetch_or(1u << moment); ReleaseSRWLockExclusive(&g_leavers_lock);
+}
+void moment_of(uint32_t moment) { if (!picture_done()) return; /* waited for before the lock is taken: our own step may want it meanwhile */ AcquireSRWLockExclusive(&g_leavers_lock); const uint32_t n = g_leavers.come(moment, kLeaverGame); if (!g_leavers.any(moment)) g_leavers_wait.fetch_and(~(1u << moment)); ReleaseSRWLockExclusive(&g_leavers_lock); g_left.fetch_add(n); }
+void moment_guarded(uint32_t moment) noexcept { __try { if (moment == 99) { AcquireSRWLockExclusive(&g_leavers_lock); g_leavers.look(kLeaverGame); ReleaseSRWLockExclusive(&g_leavers_lock); } else moment_of(moment); } __except (EXCEPTION_EXECUTE_HANDLER) { ReleaseSRWLockExclusive(&g_leavers_lock); } }
+int on_take_out(void* files, int moment) noexcept
+{
+#ifdef ATLASVI_TRACE
+    line(1, moment);
+#endif
+    if (moment >= 0 && moment < 32 && g_leavers_wait.load(std::memory_order_acquire) >> moment & 1) moment_guarded(static_cast<uint32_t>(moment));
+    const int r = g_take_out(files, moment);
+#ifdef ATLASVI_TRACE
+    line(2, moment);
+#endif
+    return r;
+}
+void on_begin(void* files) noexcept
+{
+#ifdef ATLASVI_TRACE
+    line(3, 0);
+#endif
+    if (g_leavers_wait.load(std::memory_order_acquire) >> atlasvi::Leavers::kDrawn & 1) moment_guarded(99);
+    g_begin(files);
+#ifdef ATLASVI_TRACE
+    line(4, 0);
+#endif
+}
+bool on_waits(void* files, int moment) noexcept { return (moment >= 0 && moment < 32 && g_leavers_wait.load(std::memory_order_acquire) >> moment & 1) || g_waits(files, moment); }
+bool hook_moments(const vise_host_api_v1* host)
+{
+    struct One { uint64_t rva; void* mine; void** was; const uint8_t* is; uint32_t n; } all[] = {{kTakeOut, reinterpret_cast<void*>(&on_take_out), reinterpret_cast<void**>(&g_take_out), kTakeOutIs, sizeof kTakeOutIs}, {kBegin, reinterpret_cast<void*>(&on_begin), reinterpret_cast<void**>(&g_begin), kBeginIs, sizeof kBeginIs}, {kWaits, reinterpret_cast<void*>(&on_waits), reinterpret_cast<void**>(&g_waits), kWaitsIs, sizeof kWaitsIs}};
+    bool good = true; for (int i = 0; i < 3; ++i) { vise_hook_desc_v1 d{}; d.size = sizeof d; d.target_rva = all[i].rva; d.detour = all[i].mine; d.original = all[i].was; d.expected = all[i].is; d.expected_len = all[i].n; good = hook::set(host, kName, d, &g_moment_hooks[i]) && good; }
+    { vise_hook_desc_v1 d{}; d.size = sizeof d; d.target_rva = kDrawJob; d.detour = reinterpret_cast<void*>(&on_draw_job); d.original = reinterpret_cast<void**>(&g_draw_job); d.expected = kDrawJobIs; d.expected_len = sizeof kDrawJobIs; good = hook::set(host, kName, d, &g_draw_job_hook) && good; }
+    return g_moments = good;
 }
 
 // The sea's pictures. The game's lists of these squares: square_lists.hpp says why they must be made anew. which: only that grid of the game's, -1: all.
@@ -397,7 +614,11 @@ void VISE_CALL on_swap(void*, vise_str_view_t, vise_str_view_t payload)
     AcquireSRWLockExclusive(&g_swap_lock); g_swap_folder = good ? folder : ""; g_swap_lines = good ? lines : ""; ReleaseSRWLockExclusive(&g_swap_lock); g_swap_asked.store(true, std::memory_order_release);
 }
 uint32_t swap_file(uint32_t kind, uint32_t slot) { return field<uint32_t>(module_of(kind), 8) + slot; }
+#ifdef ATLASVI_TRACE
+uint32_t swap_slot(uint32_t kind, uint64_t number, uint32_t brief) { const uint32_t s = slot_for(kind, number, brief); if (s != UINT32_MAX && !name_of(kind, s) && g_named_n.load() < 8192) { g_named[g_named_n.load()] = {kind, s, number}; g_named_n.fetch_add(1); } return s; }
+#else
 uint32_t swap_slot(uint32_t kind, uint64_t number, uint32_t brief) { return slot_for(kind, number, brief); }
+#endif
 atlasvi::LooseBook g_loose; // the numbers of loose files our exchanges used and may use again
 uint32_t swap_announce(const char* path)
 {
@@ -506,9 +727,19 @@ void swap_begin(Plugin* p)
     log(p, VISE_LOG_INFO, "BUILT GROUND: %zu files to exchange", g_swap.files());
 }
 void swap_step(Plugin* p) { drop_old_copies(); if (g_swap_asked.exchange(false, std::memory_order_acq_rel)) swap_begin(p);
+#ifdef ATLASVI_TRACE
+    line(11, static_cast<int>(g_swap.at())); if (static_cast<int>(g_swap.at()) == 1 && g_line_frames.load() <= 0) g_line_frames.store(40);
+#endif
     LARGE_INTEGER now; QueryPerformanceCounter(&now); g_swap_frame = now.QuadPart; const auto was = g_swap.at(); const bool done = g_swap.step(kSwapGame);
+#ifdef ATLASVI_TRACE
+    line(12, static_cast<int>(g_swap.at())); g_swapping = static_cast<int>(g_swap.at());
+#endif
     if (const auto is = g_swap.at(); is != was) g_swap_marks[static_cast<int>(is)] = GetTickCount64();
     if (done) swap_told(p);
+#ifdef ATLASVI_TRACE
+    if (done) trace_told();
+    if (done) { char t[300]; int n = std::snprintf(t, sizeof t, "TRACE: drawing helpers at work or work waiting when a file went:"); for (int i = 0; i < 17; ++i) if (g_drawn_at[i]) n += std::snprintf(t + n, sizeof t - static_cast<size_t>(n), " %d: %u", i, g_drawn_at[i]); log(p, VISE_LOG_INFO, "%s", t); }
+#endif
 }
 void swap_give_back() noexcept { __try { g_swap.give_back(kSwapGame); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 void swap_guarded(Plugin* p) noexcept // a fault: everything gets its reach back and AtlasVI is told, so that it can start the map anew
@@ -788,6 +1019,7 @@ bool start_bare(Plugin* p, const vise_host_api_v1* host)
     g_base = p->base; if (missions::g_clean) g_empty_world.store(true, std::memory_order_release); // a clean map: as if the player stood in it already
     if (!hook_starts(host) || !host->subscribe_event || host->subscribe_event(host->ctx, view("atlasvi:bare"), &on_bare, p, &g_bare_hook) != VISE_OK) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S SCENES CANNOT BE HELD BACK");
     if (host->size < offsetof(vise_host_api_v1, emit_event) + sizeof(host->emit_event) || !host->emit_event || !host->subscribe_event || host->subscribe_event(host->ctx, view("atlasvi:swap"), &on_swap, p, &g_swap_hook) != VISE_OK) log(p, VISE_LOG_WARN, "bare map: AtlasVI's built ground cannot be shown while the game runs");
+    if (!hook_moments(host)) log(p, VISE_LOG_WARN, "bare map: THE GAME'S OWN MOMENTS FOR TAKING FILES OUT ARE NOT KNOWN: a Save may stop the game");
     if (!hook_car_places(host)) log(p, VISE_LOG_WARN, "bare map: THE OLD PARKING PLACES CANNOT BE SWITCHED OFF");
     if (!hook_areas(host)) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S FORBIDDEN AREAS CANNOT BE SWITCHED OFF");
     if (!hook_warned_areas(host)) log(p, VISE_LOG_WARN, "bare map: THE OLD LAND'S WARNED AREAS CANNOT BE SWITCHED OFF (STARS THERE)");

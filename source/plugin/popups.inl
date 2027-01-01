@@ -37,9 +37,24 @@ void notices_tick()
 // The game's own prompts ("Dance" and the like) would show over the open editor. The game keeps two switches for them, one for each kind of prompt, and they stay as they are set
 constexpr uint64_t kPromptKind = 0x81B7D300CAD6E34D; bool g_prompts_off = false;
 void prompts_put(bool show) { for (const uint32_t kind : {0u, 1u}) { Call c; c.u(kind).u(show ? 1 : 0); if (!c.go(kPromptKind)) { static bool told = false; if (!told) log("[Sculptor] the game's prompts have no switch here"); told = true; } } }
+// Those switches leave out what the player can do at a place, such as DANCE where the old land had a party. The game keeps a list of these prompts, and an entry comes and goes with the place. So while the editor is open each entry is hidden by its number; one that comes anew is seen at the next look. When the editor closes, those that are still there show again, but for one
+constexpr uint64_t kPromptOne = 0x0F91BE31F8AE2B9E, kPromptList = 0xA9B3E18; std::vector<uint32_t> g_prompts_hidden; // numbers of prompts
+constexpr uint32_t kDance = 0xD92ED99E; // DANCE: on a map of one's own there is no party at the old land's places. So this one never shows, whether the editor is open, closed, or the map is only played
+void prompt_put(uint32_t name, bool hide) { Call c; c.u(0).u(name).u(0).u(hide ? 1 : 0); c.go(kPromptOne); }
+std::vector<uint32_t> prompts_seen() // all that are in the list and not hidden. Only read, and carefully
+{
+    const auto look = [](void* to, uint64_t from, size_t size) { return from > 0xFFFF && careful(to, reinterpret_cast<const void*>(from), size); };
+    std::vector<uint32_t> out; uint64_t list = 0, at[256]; uint32_t n = 0; if (!g_base || !look(&list, g_base + kPromptList, 8) || !look(&n, list + 0xAC, 4) || !n || n > std::size(at) || !look(at, list + 0xB0, 8ull * n)) return out;
+    for (uint32_t i = 0; i < n; ++i) { uint32_t name = 0; uint8_t hidden = 1; if (look(&name, at[i] + 0x24, 4) && look(&hidden, at[i] + 0x601, 1) && name && !hidden) out.push_back(name); }
+    return out;
+}
+void prompts_show() { for (const uint32_t name : g_prompts_hidden) if (name != kDance) prompt_put(name, false); g_prompts_hidden.clear(); }
 void prompts_tick()
 {
-    static double last = 0; const bool off = g_open; if (off == g_prompts_off && (!off || now() - last < 2000)) return; // a program of the game may switch them on again meanwhile
+    static double last = 0, looked = 0; const bool off = g_open;
+    if (off && now() - looked >= 200) { looked = now(); for (const uint32_t name : prompts_seen()) { prompt_put(name, true); if (std::find(g_prompts_hidden.begin(), g_prompts_hidden.end(), name) == g_prompts_hidden.end()) g_prompts_hidden.push_back(name); } } else if (!off && !g_prompts_hidden.empty()) prompts_show();
+    if (!off && now() - looked >= 200) { looked = now(); for (const uint32_t name : prompts_seen()) if (name == kDance) prompt_put(name, true); }
+    if (off == g_prompts_off && (!off || now() - last < 2000)) return; // a program of the game may switch them on again meanwhile
     last = now(); prompts_put(!off); if (off != g_prompts_off) log("[Sculptor] the game's prompts %s", off ? "stay away while the editor is open" : "show again"); g_prompts_off = off;
 }
-void prompts_back() { if (g_prompts_off) prompts_put(true); g_prompts_off = false; }
+void prompts_back() { if (g_prompts_off) prompts_put(true); prompts_show(); g_prompts_off = false; }

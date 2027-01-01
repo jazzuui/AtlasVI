@@ -20,9 +20,15 @@ void wind_tick()
     if (g_wind_ok < 0) { g_wind_ok = wind_ask(); if (g_wind_ok < 0) return; log(g_wind_ok ? "[Sculptor] the wind has a volume of its own now" : "[Sculptor] the wind stays as it is: this game has its volume somewhere else"); if (!g_wind_ok) return; }
     if (!wind_put(off ? 0.f : 1.f)) { g_wind_ok = 0; log("[Sculptor] the wind's volume could not be set"); return; } g_wind_off = off; log("[Sculptor] the wind is %s", off ? "quiet while the editor is open" : "back");
 }
+std::vector<Hem> hems_of() // where a tunnel, or a room inside of a hill, lies under the line between two pieces of ground with less than a hem's length of land over it
+{
+    std::vector<Hem> o; const auto line = [](float x) { return std::fabs(x - kPieceWide * std::round(x / kPieceWide)); };
+    for (const Way& w : g_roads.ways) if (has_tunnel(w)) { std::vector<Dot> d = dots(w.p, 1); if (d.size() < 2) continue; rounded(w, d); const float len = std::max(.1f, d.back().s), half = w.look.width() / 2 + w.look.side(); const Level lv = level_of(w); for (const Dot& e : d) if ((line(e.at[0]) < std::fabs(e.side[0]) * half + 1 || line(e.at[1]) < std::fabs(e.side[1]) * half + 1) && kind_at(w, e.s / len) == 2) { const float top = level_z(lv, e.s, len, e.at[2]) + w.look.tall; bool low = false; for (int k = -4; k <= 4 && !low; ++k) low = height(e.at[0] + e.side[0] * half * static_cast<float>(k) / 4, e.at[1] + e.side[1] * half * static_cast<float>(k) / 4) < top + kHem + 1; if (low) o.push_back({e.at[0], e.at[1], top, half}); } }
+    for (const auto& [id, h] : g_halls) if (line(h.at[0]) < h.r || line(h.at[1]) < h.r) { (void)id; o.push_back({h.at[0], h.at[1], h.at[2] + h.tall, h.r}); } std::sort(o.begin(), o.end(), [](const Hem& a, const Hem& b) { return std::tie(a.x, a.y, a.top) < std::tie(b.x, b.y, b.top); }); return o;
+}
 void gates_tick() // the mouths of all tunnels: where one comes, goes or moves, the ground around it is laid again
 {
-    static double last = 0; if (now() - last < 100) return; last = now(); std::vector<Gate> all; for (const Way& w : g_roads.ways) for (const Gate& g : gates_of(w)) all.push_back(g); if (all.size() == g_gates.size() && (all.empty() || std::memcmp(all.data(), g_gates.data(), all.size() * sizeof(Gate)) == 0)) return;
+    static double last = 0; if (now() - last < 100) return; last = now(); std::vector<Gate> all; for (const Way& w : g_roads.ways) for (const Gate& g : gates_of(w)) all.push_back(g); if (std::vector<Hem> hems = hems_of(); hems.size() != g_hems.size() || (!hems.empty() && std::memcmp(hems.data(), g_hems.data(), hems.size() * sizeof(Hem)) != 0)) { std::vector<Hem> was = std::exchange(g_hems, hems); was.insert(was.end(), hems.begin(), hems.end()); for (const Hem& h : was) tiles_round(h.x, h.y, h.half + 3, wait_for); } if (all.size() == g_gates.size() && (all.empty() || std::memcmp(all.data(), g_gates.data(), all.size() * sizeof(Gate)) == 0)) return;
     std::vector<Gate> was = g_gates; g_gates = all; was.insert(was.end(), all.begin(), all.end()); for (const Gate& g : was) tiles_round(g.x, g.y, g.half + 8, wait_for); log("[Sculptor] tunnels: %zu mouths", g_gates.size());
 }
 void wind_back() { if (g_wind_off && g_wind_ok == 1) wind_put(1); g_wind_off = false; }

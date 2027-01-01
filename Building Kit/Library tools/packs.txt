@@ -1,4 +1,5 @@
 ; The packs of the game with the things of the Library, the largest first; the last two are only needed for doors and lamps of the houses.
+; screenshots (photos.pic): 1.15.0. A new number here tells every launcher that there are new ones.
 levels/americas/props/commercial/am_shop_clothing
 levels/americas/props/vehicles_static/am_boats
 levels/americas/props/roadside/am_construction

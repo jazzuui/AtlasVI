@@ -90,8 +90,21 @@ bool room_outside() // before the first store is made
     log("[Sculptor] room: NO MEMORY of their own for the big stores (%.0f MB): they stay in the game's", static_cast<double>(need) / 1048576); if (g_own_code) VirtualFree(g_own_code, 0, MEM_RELEASE); if (g_own) VirtualFree(g_own, 0, MEM_RELEASE); g_own = g_own_code = nullptr; g_own_size = 0; g_own_pieces.clear(); return false;
 }
 void room_end() { if (g_own_code) { const uint64_t game = static_cast<uint64_t>(g_base + kTakes); std::memcpy(g_own_code + kPage, &game, 8); } } // the plugin goes: who asks now asks the game. The block and the code beside the game stay
+// The register of all models the game knows (its "fwArchetypePooledMap"): 60,000 places, and a list that does not fit in whole is turned away in whole, without a word: then none of its models exists. The game's own lists fill most of it. Five
+// places ask one small function how many there are, among them the maker of the register and the look whether a new list still fits. So that function gives our number.
+constexpr uint32_t kKindsAsk = 0x00962DF0, kKindsBook = 0x076D5C98, kKindsWill = 150000; struct KindsBook { uint64_t items; uint32_t size, room, used, peak; };
+bool kinds_book(KindsBook& k) { __try { k = *reinterpret_cast<const KindsBook*>(g_base + kKindsBook); return k.items != 0 && k.size == 8 && k.room >= 1000 && k.room < 0x3FFFFF && k.used <= k.room; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+void more_kinds()
+{
+    constexpr uint8_t first[] = {0x48, 0x8B, 0x05, 0xF9, 0xC0, 0x25, 0x0A, 0x41, 0xB8, 0x20, 0x4F, 0xBC, 0x76, 0x41, 0xB9, 0x01, 0, 0, 0, 0x48, 0x8B, 0x48, 0x08, 0x8B, 0x50, 0x10, 0xE9}; KindsBook k{}; uint8_t b[sizeof first]{};
+    if (kinds_book(k)) { log("[Sculptor] room: the register of models was made before we came, the game keeps its %u", k.room); return; }
+    __try { std::memcpy(b, reinterpret_cast<const void*>(g_base + kKindsAsk), sizeof b); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    if (b[0] == 0xB8 && b[5] == 0xC3) return; // somebody else has made it bigger
+    uint8_t will[6] = {0xB8, 0, 0, 0, 0, 0xC3}; std::memcpy(will + 1, &kKindsWill, 4); if (std::memcmp(b, first, sizeof first) != 0 || !put_bytes(reinterpret_cast<uint8_t*>(g_base + kKindsAsk), will, sizeof will)) log("[Sculptor] room: the register of models keeps the game's size");
+}
 void more_room() // as early as possible: when the plugin is loaded
 {
+    more_kinds();
     Store any{}; const bool made = std::any_of(std::begin(kRooms), std::end(kRooms), [&](const RoomPlace& r) { return look_at_store(r.store, any); }), outside = !made && room_outside();
     for (const RoomPlace& r : kRooms) { Store s{}; const uint32_t want = outside || !r.inside ? r.will : r.inside;
         if (look_at_store(r.store, s)) { log("[Sculptor] room: the %s were made before we came, the game keeps its %u", r.what, s.room); continue; }
@@ -104,7 +117,7 @@ void room_tick() // are the stores as big as wanted? Then more things are shown 
 {
     static double last = 0; if (now() - last < 200) return; last = now(); static bool told = false, warned = false; bool all = true; float worst = 0, seen = 0; const RoomPlace* where = nullptr; Store at{}; int outside = 0;
     for (const RoomPlace& r : kRooms) { Store s{}; if (!look_at_store(r.store, s) || !s.room) { if (!told) return; continue; } if (r.must && s.room < r.will) all = false; if (g_own && s.items - reinterpret_cast<uint64_t>(g_own) < g_own_size) ++outside; const float f = static_cast<float>(s.used) / static_cast<float>(s.room); if (f > worst) { worst = f; where = &r; at = s; } if (!r.must) seen = std::max(seen, f); }
-    if (!told) { told = true; if (all) { g_most = g_most_wished = kMostWithRoom; g_things_new = true; } log("[Sculptor] room: the game's stores are %s, %d of them lie in memory of their own; %zu things at once", all ? "big enough" : "as small as the game makes them", outside, g_most); }
+    if (!told) { told = true; if (KindsBook k{}; kinds_book(k)) log("[Sculptor] room: the game knows %u models, room for %u", k.used, k.room); if (all) { g_most = g_most_wished = kMostWithRoom; g_things_new = true; } log("[Sculptor] room: the game's stores are %s, %d of them lie in memory of their own; %zu things at once", all ? "big enough" : "as small as the game makes them", outside, g_most); }
     if (seen > .9f && !warned) { warned = true; log("[Sculptor] room: a store that only grows is %.0f %% full: the player is told", seen * 100); constexpr char t[] = "The game has little room left for new places. Close it and start it again soon"; if (g_open) say(t, kRed, 60); else tell(t, 60); } if (seen < .5f) warned = false; // the stores of the kinds never get empty again; full, the game would stop
     if (!where) return; static double calm = 0; const size_t stand = static_cast<size_t>(std::count_if(g_stood.begin(), g_stood.end(), [](const Stood& l) { return l.state != 0; }));
     if (!g_full && worst > kFull) { g_full = true; log("[Sculptor] room: CAREFUL, the %s are nearly full (%u of %u) with %zu things: no more of them now", where->what, at.used, at.room, stand); }

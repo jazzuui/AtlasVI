@@ -1,0 +1,204 @@
+; Whole buildings with solid walls. Their parts come along when one is placed (Buildings.parts).
+
+[Buildings > Famous houses]
+0xAB2BBCEFE080B533  Famous beach house, blue tarp, 13 x 24 x 8 m
+0x5AE391962E13E9DA  Famous beach house, 13 x 24 x 8 m
+
+[Buildings > Gas stations]
+0x1ECA86DD44EC3FE9  Gas station shop, white, 32 x 24 x 6 m
+0xFD5C2FA8541BB26F  Huck's Pump & Go, 11 x 21 x 9 m
+0xBD5ABACC8CAFC841  Redshaw's Gas & General Store, 18 x 47 x 11 m
+0x74A0BC4ACAC820A4  Green gas station 1, 31 x 54 x 8 m
+0xA6F80B137F4DE880  Gas station, orange roof, 31 x 40 x 10 m
+0x79D0C050B597F610  Gas station with car wash, 70 x 42 x 11 m
+0x9AC1F0FF9E6A19F7  Xero Gas Station 1, 50 x 49 x 8 m
+0x7BD3862DB393CB7A  Green gas station 2, 60 x 33 x 7 m
+0x8F922BAA24317504  Xero Gas Station, tiled roof, 42 x 58 x 8 m
+0x7CA3D81C653407F7  Xero Gas Station 2, 52 x 46 x 7 m
+0xBAA3524F436DE171  Xero Gas Station 3, 49 x 40 x 8 m
+0xD5C2489004C4496C  Xero Gas Station 4, 37 x 38 x 9 m
+0x43FD4E55696ED679  Xero Gas Station with workshops, 39 x 52 x 13 m
+0x6A18753F18A5BF31  Ron Gas Station, 25 x 34 x 9 m
+0xEB2139DA0F89E9E9  Xero Gas Station 5, 48 x 38 x 13 m
+0xD7E6F3A8F8C1CD01  Xero Gas Station 6, 58 x 54 x 11 m
+0x7484729A47EEF895  Orange gas station 1, 51 x 39 x 7 m
+0x37603354940D1D37  Xero Gas Station 7, 56 x 39 x 11 m
+0x305CCDC5BA86F4A1  Food Mart, 38 x 20 x 7 m
+0xBBD27FBEBDDB7340  Xero Gas Station 8, 65 x 30 x 7 m
+0x59E18D4FE4C6EAAC  Xero Gas Station 9, 39 x 45 x 10 m
+0x07AD28702B485501  Vargo's Gas Station, 35 x 42 x 10 m
+0x91C29D2CB43F2B43  Food store with gas pumps, 23 x 30 x 7 m
+0x8785C0E0E1583E12  Gas station, dark roof, 35 x 31 x 9 m
+0x717E4881DD2ED924  Xero Gas Station 10, 29 x 46 x 7 m
+0xA9940BEB71DAAD7C  Orange gas station 2, 30 x 40 x 8 m
+0x1A210D4FE0DB35D5  Xero Gas Station 11, 33 x 39 x 7 m
+0x76DD18765F88CF02  Xero Gas Station 12, 39 x 32 x 7 m
+0x48D2CE6FC6F95F69  Xero Gas Station 13, 39 x 30 x 8 m
+0x847FBDCA0C410485  Blue and yellow gas station, 53 x 29 x 9 m
+0x1BC3D22BE9428126  Derelict Gas Station, 16 x 19 x 10 m
+0x35383C7272E11AC7  Xero Gas Station 14, 47 x 45 x 7 m
+0x3691096CAD4339FC  LTD Gas Station, 15 x 23 x 6 m
+0x6332372570ED6CA1  Randy's Mart, 33 x 31 x 11 m
+
+[Buildings > Hospitals]
+0x43B85F855D573611  Adams-Olsen Medical Center, 135 x 91 x 11 m
+0x3ECAB6FAEFE10313  Donald West Medical Center, 29 x 56 x 7 m
+0x6FD4FC0388FFC5B9  Capri Regional Medical Center, 67 x 42 x 13 m
+0x9DEC5855C0052283  Hamilton Private Health Clinic, 38 x 37 x 14 m
+0x93C3027977221D85  Birchers Medical Center, 39 x 38 x 12 m
+0xF408961593B91B5B  St. Vitus Medical Center, 61 x 131 x 48 m
+0x7A6697148E99B992  Vice City Hospital, 105 x 120 x 23 m
+0x65DCB7223B4E8A8E  Wellbeing clinic, 44 x 31 x 14 m
+
+[Buildings > Police and fire]
+0x3957C18F8C02D966  Ambrosia Police Department, 42 x 45 x 11 m
+0xCD972F26441C5E7E  Belville Police, 62 x 43 x 9 m
+0x60894B3987BA3DF5  Capri Police Station, 52 x 49 x 25 m
+0x23A64D2DC817F451  Hamlet Police Department, 89 x 39 x 39 m
+0x019BA90D14372EAF  Waning Sands Police Department, 23 x 10 x 5 m
+0x1A86E22B814A0CF3  City Hall & Police Dept, 32 x 24 x 12 m
+0x2CAF4DBDD4BC4492  Vice Beach Police Department, 61 x 101 x 53 m
+0x62373C0956E83BF5  Vice Beach Police, 61 x 64 x 13 m
+0x2D57BB2ABC62E281  Ambrosia Fire District Mason Porter Station, 31 x 45 x 8 m
+0xF8C7567A68CED8C5  Capri Fire Rescue Station 20, 46 x 47 x 15 m
+0xA2DE91F690C006EE  Hamlet City Fire Rescue Department, 33 x 51 x 8 m
+0xCA0251082F95AF76  Key Lento Fire Dept, 33 x 39 x 10 m
+0x88DB42D082F50D57  Watson Bay Volunteer Fire Rescue, 30 x 30 x 12 m
+0x839A8F46858ED8E8  Fire station, round tower, 62 x 57 x 14 m
+0xA6210BF1A23E676A  City of Vice Fire Rescue Station, 41 x 47 x 12 m
+
+[Buildings > Prisons]
+0x468FC749D1862883  Leonida State Prison, 100 x 143 x 26 m
+0xF3821ABC3460B498  Main Prison Building, 58 x 60 x 13 m
+
+[Buildings > Theaters]
+0x4B97B524BEF41CD6  Trinity Theater, 25 x 52 x 28 m
+0xCF3A09A17BA3FCEE  Melody Theater, 32 x 28 x 13 m
+0x18561F26A3668AE6  Spire Theatre, 22 x 57 x 26 m
+0x8E0B3A44ED0B343A  Capri Concert Hall, 33 x 40 x 12 m
+
+[Buildings > Airport buildings]
+0x07298DEE5D5ED5E1  Old radar antenna, 22 x 46 x 21 m
+0x67D1F8245EEEA2EE  Air Force Radar Station, 44 x 28 x 14 m
+0xFDBB3519B28A9F07  Sundown hangar, 62 x 73 x 9 m
+0x725CD31B1736BCD3  Henry J Edwards Airport, 61 x 74 x 12 m
+0x3E8E2664DE2B91F3  Wild Hog Airfield ATC Tower, 18 x 17 x 29 m
+0x794C2859C98CA1A0  Allied Air Hangar, 51 x 55 x 36 m
+0x07CCEF7A49ABE639  Autograph Flight Support Building, 26 x 29 x 7 m
+0x6556191B058F920A  Autograph Hangar 1, 65 x 57 x 15 m
+0xC149C251EFA2029A  Autograph Hangar 2, 78 x 52 x 15 m
+
+[Buildings > Casinos]
+0x83834B7FB4C64267  Vice City Casino, 100 x 91 x 23 m
+0xAC6579BFB6B64552  Kowaachobee Hotel & Casino, 88 x 90 x 36 m
+0xC60B0DFF28B27F9C  Merlin's Palace Casino, 118 x 106 x 29 m
+
+[Buildings > Train and bus stations]
+0x5267702A5BC9291F  Grayson Train Station, 25 x 24 x 7 m
+0x886D7C27B3D10265  Small station house, 23 x 21 x 6 m
+0x1F2AD993D6A1BD0F  Ambrosia Station, 95 x 12 x 8 m
+0x220784B072C0A875  Gellhorn Taxi, 56 x 52 x 8 m
+0x553E336FE7B269EA  Port Gellhorn Train Station, 35 x 55 x 6 m
+0x0981CDF3789F2AF1  Vice City Arts Center Metro Station, 40 x 86 x 25 m
+0x95855D75BFC3AF46  Metro Station, 47 x 24 x 17 m
+0x8CD9E22BCD29E03F  Metro station on pillars, 46 x 13 x 19 m
+0x6C635C85C735395B  Fleeca Field Metro Station, 100 x 75 x 24 m
+0x00550E9ECFE3AF1C  Bus Station, 41 x 47 x 12 m
+0x8DFEF6E54369B82D  Metro Mover Station, 26 x 58 x 20 m
+
+[Buildings > Car dealers]
+0x262932E6287B4EA4  Fontana Motorsports, 40 x 75 x 9 m
+0x33E41B807DD43C5F  Euroform Automotive, 43 x 46 x 11 m
+0x66706D8F261E8B00  Marlin Motors, 46 x 38 x 11 m
+0x84F22CB36B2D0415  Ubermacht Dealership, 61 x 55 x 12 m
+0x5CD7355E66DF1951  Vapid Dealership, 56 x 74 x 15 m
+
+[Buildings > Banks and post offices]
+0x9728B45DD00E4283  Druthers State Bank, 31 x 41 x 15 m
+0x02881F78B969C943  Leonida National Bank, 32 x 39 x 85 m
+0x1D7E8F5E7881AC61  Go Postal, 23 x 23 x 5 m
+
+[Buildings > City halls and museums]
+0xB53C6DDB6141BFA9  City Hall, 20 x 56 x 52 m
+0xC358AD3A392E2F5C  J.C. Anglin United States Courthouse, 59 x 58 x 53 m
+0x7BACBB23B3E703F5  Cecilia Richardson Public Library, 31 x 12 x 9 m
+0x1142104F1CFC9244  Elliott Design Museum, 48 x 41 x 9 m
+0x42E54BE4300F5679  Crayshaw Park, 83 x 72 x 17 m
+
+[Buildings > Churches]
+0x491F129346DCB28E  Red brick church, 31 x 33 x 29 m
+0xFD8EC214CD6E362D  Port Gellhorn Center of Praise & Purpose, 95 x 40 x 14 m
+
+[Buildings > Stadiums]
+0x2BE117C417434F0B  Green grandstand, 24 x 70 x 6 m
+0x229178E400C870EA  Ambrosia Raceway Park, 78 x 15 x 9 m
+0x124D5F82101393BD  Red tent, 13 x 10 x 5 m
+0xF293A1F3FE33F772  Sahara Arena, 146 x 124 x 48 m
+
+[Buildings > Malls]
+0x3D18C93E5199590D  Evergreen Mall, 60 x 67 x 30 m
+0x67C26238F63791C9  Bite and shops, 40 x 37 x 7 m
+0xE6BEDFA008528F96  Happy Patties and shops, 48 x 25 x 9 m
+0x9ABA9C54A207F4C3  Shopping center, colored glass, 98 x 49 x 33 m
+0xE3D721DE738695EE  Key Lento shops and offices, 49 x 44 x 12 m
+0xB9CD2CF79F204F86  24/7 Supermarket, 20 x 20 x 6 m
+0x9E954CBD4A9FE8D9  24/7 Supermarket and shops, 35 x 40 x 7 m
+0x51ACBBC1D5F66A02  Supermarket, green stripes, 33 x 17 x 7 m
+0x1379EDC6BFE28793  Car wash and shops, 37 x 49 x 11 m
+0x52EB10DD400C5135  Shops with Burger Shot, 56 x 48 x 18 m
+
+[Buildings > Motels]
+0x5AA1DC11DCFDEE7A  Grayson Motel, 15 x 30 x 21 m
+0xB67772B35E743EAE  Big Day Motel, 45 x 54 x 6 m
+0x7F1AB191F30FA9C2  Motel with pool, 41 x 38 x 10 m
+0xF63827455D6FAD30  Palm Deluxe Motel, 15 x 55 x 7 m
+0xC87B4B033995987B  Easy Inn Motel, 58 x 63 x 12 m
+0x5CD74EF465D0D243  Watson Bay Motel, 34 x 36 x 8 m
+0xF64214343B485FCA  Atlantis Hotel, 38 x 27 x 22 m
+
+[Buildings > Hotels]
+0x82F7FC331F331541  Country hotel, stone chimneys, 45 x 46 x 16 m
+0x13C81EB7921BE105  Chariot Grand Forum Hotel, 73 x 31 x 18 m
+0x9D7CFDBB23CD6916  King's Crown Hotel, 56 x 45 x 42 m
+0xDE874B82D533392C  Chariot Hotel and Resort, 48 x 49 x 35 m
+0x47DBF265AF68A93E  Pearl Hotel & Restaurant, 39 x 51 x 13 m
+0xD315B783CF2FE186  Cortez Hotel, 16 x 37 x 17 m
+0x0D9EC1D2DE7D1BC8  Diamond Sands Hotel, 36 x 41 x 17 m
+0x167D5EBA1A15CB48  Dominion Hotel, 47 x 32 x 18 m
+0xA064F01DAB90468B  Acai Dreams, 58 x 68 x 148 m
+0x551F3769F4166A5A  Hotel Dixon, 22 x 33 x 42 m
+0x0F3BC5302E5C6674  Hotel Lewinsky, 51 x 30 x 17 m
+0x7D4D3FFCDD86A9D8  Kingston Hotel, 42 x 32 x 17 m
+0x2CC246B7D6E646C2  Pink hotel, 34 x 19 x 23 m
+0x38A37541C021F629  Seashell Hotel, 38 x 22 x 23 m
+0xA6CCF930218F29F7  Rosa Luna, 111 x 47 x 44 m
+0x61048718B87C7973  Hotel Sapphire, 105 x 74 x 81 m
+0x25EA66CB5C3EB82F  The Fence, 56 x 43 x 58 m
+0x9723A9C12A62DEDF  Albany Hotel, 58 x 34 x 42 m
+0x17CE1CB85FE231B3  High Tide Hotel, 59 x 31 x 32 m
+0x3461366CAC0C055C  The Egret Hotel, 33 x 44 x 35 m
+0x92276E8E57EC88E4  Vice Regal Hotel, 41 x 99 x 98 m
+0xA25E54C9464AC740  Hotel complex with shops, 110 x 146 x 37 m
+0x4732398293118B65  Ozius Hotel, 54 x 54 x 44 m
+0xA21385EBF36F1AB0  Banner Hotel & Spa, 44 x 127 x 49 m
+0xAC8AF7C400602FCD  X Hotel, 93 x 84 x 35 m
+0x3F20F8E4BAC92FBC  Grand Majestic, 83 x 122 x 178 m
+0xE728E0B568A43717  Opium Nights Hotel, 46 x 72 x 66 m
+
+[Buildings > Piers and boat halls]
+0x83164F47F817323A  Overkeel Boatyard & Marina, 88 x 80 x 16 m
+0x0803F98B0ACAFD15  Brian's Boat Works & Marina, 86 x 37 x 19 m
+0xDA3A5F1149463B6B  Brian's Marina Boat Racks, 42 x 69 x 10 m
+0xD9CB3DC28EDB22C9  Key Lento Marina Club, 26 x 25 x 13 m
+0xE82511D88FA9BC25  Shoreman Shipbuilding & Boatyard, 35 x 32 x 11 m
+0x97C07691D2BE5138  Vice Beach Marina, 25 x 100 x 27 m
+0xFEAC4FCC0E5FEF14  Junior's Storage & Shipping, 22 x 22 x 9 m
+0x89AF196983763FE3  Vanaro Shipping Terminal, 54 x 37 x 11 m
+0xE41C1A780E8166D8  Vice City Marina, 131 x 93 x 12 m
+
+[Buildings > Leisure]
+0xC0FB23962A5F16AC  Farmer Scrumpy's Petting Zoo, 20 x 23 x 10 m
+0x9D12D9E302946C38  Marshland Animal Park, 18 x 50 x 9 m
+0xD324F2776B632A2F  Courtland Park Tennis Complex, 112 x 114 x 24 m
+0x988AC073195B537C  Leaf Links Golf Club, 46 x 67 x 14 m
+0x4A432B40208D6C0E  Crystal Beach Club, 118 x 63 x 54 m

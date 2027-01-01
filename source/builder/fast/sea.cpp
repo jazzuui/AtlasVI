@@ -22,7 +22,9 @@ struct Two { double g[3], e[3]; };                                              
 struct Point { double x, y, dx, dy, along, out; };
 struct Wave { int kind; vector<Point> p; };
 struct Sea {
-  vector<float> h, d; vector<int32_t> at; vector<float> add; double OX = 0; bool calm = true, lake = false; vector<Zone> zones; vector<double> noise; vector<Two> ramp; vector<uint8_t> land16; vector<double> shut; vector<Wave> waves; vector<double> away; vector<uint8_t> inland;                                                        // inland: 2 where the water is a lake (and on the land beside it), empty: no lake anywhere
+  vector<float> h, d; vector<int32_t> at; vector<float> add; double OX = 0; bool calm = true, lake = false, live = false; /* live: a lake may be younger than the metres to the land */ vector<Zone> zones; vector<double> noise; vector<Two> ramp; vector<uint8_t> land16; vector<double> shut; vector<Wave> waves; vector<double> away; vector<uint8_t> inland;                                                        // inland: 2 where the water is a lake (and on the land beside it), empty: no lake anywhere
+  vector<int32_t> lat; vector<float> lift; // lakes above the sea: the fields of 64 m that have one, and how much higher than the sea its water stands, for each square of 4 m (0: no lake)
+  float up(double x, double y) const { if (lat.empty()) return 0; const int i = (int)floor((x - WX) / 4), j = (int)floor((y - WY) / 4); if (i < 0 || j < 0 || i >= W4 || j >= H4) return 0; const int f = lat[(size_t)(j >> 4) * (WA / 64) + (i >> 4)]; return f < 0 ? 0 : lift[256 * (size_t)f + 16 * (j & 15) + (i & 15)]; }
   float ground(int x, int y) const {
     const int i = x - (int)WX, j = y - (int)WY; if (i < 0 || j < 0 || i >= WA || j >= HA) { const double o = max(max(WX - x, 0.0), x - WX - WA) + max(max(WY - y, 0.0), y - WY - HA); return (float)max(-307.2, -70 - .25 * o); }
     float v = FLAT; const int f = at[(j >> 6) * (WA / 64) + (i >> 6)]; if (f >= 0) v += add[4096 * (int64_t)f + 64 * (j & 63) + (i & 63)]; return v;
@@ -35,11 +37,15 @@ struct Sea {
   double edge(double x) const { return max(1 - ss(OX + 16, OX + 170, x), ss(OX + SPAN - 170, OX + SPAN - 16, x)); }
   double deep(double x, double z) const { const double e = edge(x); return e == 0 ? z : z * (1 - e) + min(z, -45.0) * e; }
   double dist(double x, double y) const { const int i = (int)floor((x - WX) / 4), j = (int)floor((y - WY) / 4), v = min(H4 - 1, max(0, j)); return d[(size_t)v * W4 + min(W4 - 1, max(0, i))] + 4.0 * abs(j - v); }
+  double inland_by(double x, double y) const { // metres from a place on land to the nearest water, 0 on water, 24 where there is none so near
+    const int i = (int)floor((x - WX) / 4), j = (int)floor((y - WY) / 4); const auto wet = [&](int a, int b) { return a < 0 || b < 0 || a >= W4 || b >= H4 || h[(size_t)b * W4 + a] <= .3f; }; if (wet(i, j)) return 0;
+    double o = 24; for (int b = -6; b <= 6; ++b) for (int a = -6; a <= 6; ++a) if (const double m = 4 * sqrt((double)(a * a + b * b)); m < o && wet(i + a, j + b)) o = m; return o;
+  }
   bool lake_at(double x, double y) const { const int i = (int)floor((x - WX) / 4), j = (int)floor((y - WY) / 4); return !inland.empty() && i >= 0 && j >= 0 && i < W4 && j < H4 && inland[(size_t)j * W4 + i] == 2; }
   bool land(double x, double y) const { const int u = (int)floor((x - WX) / 16), v = (int)floor((y - WY) / 16); return u >= 0 && v >= 0 && u < W4 / 4 && v < H4 / 4 && land16[(size_t)v * (W4 / 4) + u]; }
   static double in(const Zone& z, double x, double y) { const double q = hypot(x - z.x, y - z.y) / z.r; if (q >= 1) return 0; const double s = min(1.0, max(0.0, z.soft)), a = 1 - s; return z.k * (q <= a ? 1.0 : 1 - soft((q - a) / max(1e-9, s))); }
   void colour(double x, double y, double g[3], double e[3]) const {
-    double q = dist(x, y); const double z = q < 3500 ? ground((int)floor(x), (int)floor(y)) : -70.0; if (z > -40 && z < 0) q = min(q, 34 * -z);
+    double q = dist(x, y); const double z = q < 3500 ? ground((int)floor(x), (int)floor(y)) - up(x, y) : -70.0; if (z > -40 && z < 0) q = min(q, 34 * -z);
     q *= .72 + .3 * nz(x, y, 900) + .26 * nz(x, y, 260); const double o = edge(x); q = q * (1 - o) + max(q, 2500.0) * o; const Two& c = ramp[(size_t)min(4000.0, floor(max(0.0, q) / 2))]; for (int k = 0; k < 3; ++k) g[k] = c.g[k], e[k] = c.e[k];
     // coloured water: what the eye sees over deep water is glow / dimming; that and the dimming's size go over evenly, so a soft edge looks soft
     for (const Zone& s : zones) if (s.kind == 1) if (const double w = in(s, x, y); w > 0) for (int k = 0; k < 3; ++k) { static const double DIM[3] = {.62, .46, .44}; const double r = g[k] / e[k] * (1 - w) + s.c[k] * w; e[k] = exp(log(e[k]) * (1 - w) + log(DIM[k]) * w); g[k] = r * e[k]; }
@@ -86,6 +92,7 @@ static const Table OPEN = {{0, {.33, .60, .50}}, {60, {.35, .62, .50}}, {150, {.
 static const Table HALF = {{0, {.28, .48, .58}}, {60, {.34, .55, .58}}, {150, {.39, .80, .60}}, {300, {.48, .88, .62}}, {600, {.52, .89, .64}}, {1000, {.60, .92, .62}}, {2000, {.90, 1.0, .60}}, {3500, {1.0, 1.0, .66}}, {6000, {1.0, 1.0, .75}}, {1e9, {1.0, 1.0, .75}}};
 static const Table CLOSED = {{0, {.03, .40, .63}}, {60, {.07, .45, .63}}, {150, {.16, .58, .65}}, {300, {.36, .70, .68}}, {600, {.42, .80, .72}}, {1000, {.46, .88, .74}}, {2000, {.70, .95, .70}}, {3500, {1.0, 1.0, .66}}, {6000, {1.0, 1.0, .75}}, {1e9, {1.0, 1.0, .75}}};
 static const Table LAKE = {{0, {.00, .35, .63}}, {60, {.04, .40, .63}}, {150, {.10, .50, .65}}, {300, {.18, .60, .66}}, {600, {.24, .66, .68}}, {1e9, {.28, .70, .70}}, {1e10, {.28, .70, .70}}, {1e11, {.28, .70, .70}}, {1e12, {.28, .70, .70}}, {1e13, {.28, .70, .70}}};
+static const Table HIGH = {{0, {.02, .37, .63}}, {30, {.06, .40, .63}}, {60, {.10, .44, .63}}, {150, {.15, .52, .65}}, {300, {.20, .60, .66}}, {600, {.25, .66, .68}}, {1e9, {.28, .70, .70}}, {1e10, {.28, .70, .70}}, {1e11, {.28, .70, .70}}, {1e12, {.28, .70, .70}}}; // the lakes above the sea: with the numbers of a pond they lay there like glass
 static void from(const Table& T, double d, double* o) { for (int i = 0; i < 9; ++i) if (d <= T[i + 1].d) { const double t = (max(d, 0.0) - T[i].d) / (T[i + 1].d - T[i].d); for (int k = 0; k < 3; ++k) o[k] = T[i].v[k] + (T[i + 1].v[k] - T[i].v[k]) * t; return; } }
 // Lakes: water that has no way to the open sea (the squares of 4 m, over their sides). The land takes over what its nearest water is, 64 m far, so that the dots of 16 m beside a lake are calm as well.
 // A river mouth or a lagoon that is open to the sea is no lake: closed() looks after those.
@@ -114,13 +121,14 @@ static void level(double v, double* o) { // the three numbers of water that move
 }
 static void strength(const Sea& s, double x, double y, double* o) {
   double q = s.dist(x, y); if (q > 0) q *= .8 + .4 * s.nz(x, y, 900); const double e = s.edge(x); q = q * (1 - e) + max(q, 700.0) * e;
-  if (s.lake_at(x, y)) from(LAKE, s.dist(x, y), o); // calm with the switch on and off; the user's own places come after this
+  if (s.up(x, y) > 0) { const double d = s.dist(x, y); from(HIGH, d > 0 || !s.live ? d : 30, o); } else if (s.lake_at(x, y)) from(LAKE, s.dist(x, y), o); // calm with the switch on and off; the user's own places come after this
   else if (!s.calm) { from(OPEN, 1e8, o); } else {
     const double u = (x - s.OX) / 128 - .5, v = (TOP - y) / 128 - .5; const int i = (int)floor(u), j = (int)floor(v); const double a = u - i, b = v - j; auto g = [&](int p, int r) { return s.shut[min(NH - 1, max(0, r)) * NW + min(NW - 1, max(0, p))]; };
     const double n = ((g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b) * (1 - e); static const struct { double n; const Table* t; } L[6] = {{0, &OPEN}, {6, &OPEN}, {9, &HALF}, {12.5, &CLOSED}, {15.5, &LAKE}, {16.01, &LAKE}};
     double p[3], r[3]; for (int k = 0; k < 5; ++k) if (n <= L[k + 1].n) { const double t = L[k].t == L[k + 1].t ? 0 : (n - L[k].n) / (L[k + 1].n - L[k].n); from(*L[k].t, q, p); from(*L[k + 1].t, q, r); for (int c = 0; c < 3; ++c) o[c] = p[c] + (r[c] - p[c]) * t; break; }
   }
   for (const Zone& z : s.zones) if (z.kind != 1) if (const double w = Sea::in(z, x, y); w > 0) { double to[3]; level(z.kind == 0 ? 0 : z.c[0], to); for (int k = 0; k < 3; ++k) o[k] += (to[k] - o[k]) * w; }
+  if (const double m = s.up(x, y) > 0 ? 0 : s.inland_by(x, y); m > 2) o[0] *= 1 - ss(2, 18, m); // On land the sea stands still, as it does in the game's own picture: waves that went on under low land came up through it in a storm. The first metres keep theirs, so they still run up a beach
 }
 // ---- the waves that roll in on the beaches
 typedef vector<pair<double, double>> Line;
@@ -190,12 +198,19 @@ static int beach(const Sea& S, int n, const vector<Bit>& B, uint8_t* L) { // 256
   return hits;
 }
 #define API extern "C" __declspec(dllexport)
-// the land and the strokes on it (f: pairs of whole fields of 64 m from the window's corner)
-API Sea* sea_new(int n, const int32_t* f, const float* add, double OX) {
+// the lakes above the sea: n rectangles of (west, south, east, north, how high the water stands), whole metres. A square of 4 m belongs to one when its middle lies in it; the higher water covers the lower
+static void lift(Sea& s, int n, const double* b) {
+  s.lat.clear(); s.lift.clear(); if (n > 0) s.lat.assign((size_t)(WA / 64) * (HA / 64), -1);
+  for (int k = 0; k < n; ++k, b += 5) { const int i0 = max(0, (int)ceil((b[0] - WX - 2) / 4)), i1 = min(W4, (int)ceil((b[2] - WX - 2) / 4)), j0 = max(0, (int)ceil((b[1] - WY - 2) / 4)), j1 = min(H4, (int)ceil((b[3] - WY - 2) / 4)); const float z = (float)(b[4] - .3);
+    for (int j = j0; j < j1; ++j) for (int i = i0; i < i1; ++i) { int32_t& f = s.lat[(size_t)(j >> 4) * (WA / 64) + (i >> 4)]; if (f < 0) f = (int32_t)(s.lift.size() / 256), s.lift.resize(s.lift.size() + 256); float& v = s.lift[256 * (size_t)f + 16 * (j & 15) + (i & 15)]; v = max(v, z); } }
+}
+// the land, the strokes on it (f: pairs of whole fields of 64 m from the window's corner) and the lakes. In a lake the land counts from its water on, so its shores, its shallows and its calm are worked out like those of the sea
+API Sea* sea_new(int n, const int32_t* f, const float* add, double OX, int nl, const double* boxes) {
   Sea* s = new Sea; s->OX = OX;
   s->h.resize((size_t)W4 * H4); s->at.assign(WA / 64 * HA / 64, -1); s->add.assign(add, add + 4096 * (size_t)n); for (int k = 0; k < n; ++k) { if (f[2 * k] < 0 || f[2 * k + 1] < 0 || f[2 * k] >= WA / 64 || f[2 * k + 1] >= HA / 64) return nullptr; s->at[f[2 * k + 1] * (WA / 64) + f[2 * k]] = k; }
   fill(s->h.begin(), s->h.end(), FLAT);
   for (int k = 0; k < n; ++k) for (int v = 0; v < 16; ++v) for (int u = 0; u < 16; ++u) s->h[(size_t)(16 * f[2 * k + 1] + v) * W4 + 16 * f[2 * k] + u] += add[4096 * (size_t)k + 64 * (4 * v + 2) + 4 * u + 2];
+  lift(*s, nl, boxes); if (!s->lat.empty()) for (int j = 0; j < H4; ++j) for (int i = 0; i < W4; i += 16) if (const int g = s->lat[(size_t)(j >> 4) * (WA / 64) + (i >> 4)]; g >= 0) for (int u = 0; u < 16; ++u) s->h[(size_t)j * W4 + i + u] -= s->lift[256 * (size_t)g + 16 * (j & 15) + u];
   // metres from the nearest land (exact, between the middles of the 4 m squares; 0 on land)
   vector<int32_t> q((size_t)W4 * H4); const int32_t none = 1 << 14; par(16, [&](int t) { const int a = W4 * t / 16, b = W4 * (t + 1) / 16; for (int j = 0; j < H4; ++j) for (int i = a; i < b; ++i) { const size_t k = (size_t)j * W4 + i; q[k] = s->h[k] > .3f ? 0 : j ? min(none, q[k - W4] + 1) : none; } for (int j = H4 - 2; j >= 0; --j) for (int i = a; i < b; ++i) { const size_t k = (size_t)j * W4 + i; q[k] = min(q[k], q[k + W4] + 1); } });
   s->d.resize(q.size()); par(H4, [&](int j) { const int32_t* g_ = &q[(size_t)j * W4]; vector<int> v(W4); vector<double> z(W4 + 1); int k = -1; auto cost = [&](int i) { return (double)g_[i] * g_[i] + (double)i * i; };
@@ -205,6 +220,8 @@ API Sea* sea_new(int n, const int32_t* f, const float* add, double OX) {
   lakes(*s); return s;
 }
 API void sea_free(Sea* s) { delete s; }
+// other lakes on the same sea, for the running game: their water is calm at once, the shores stay those of the last build
+API void sea_lakes(Sea* s, int n, const double* boxes) { lift(*s, n, boxes); s->live = true; }
 // noise: 8,580 numbers; ramp: 4,001 x 6 (every 2 m from the shore); zones: n x 9; away: n x 4 (boxes without beach waves)
 API void sea_set(Sea* s, const double* noise, const double* ramp, int calm, int lake, int nz, const double* z, int na, const double* away) { s->noise.assign(noise, noise + 8580); s->ramp.resize(4001); memcpy(s->ramp.data(), ramp, 4001 * sizeof(Two)); s->calm = calm != 0; s->lake = lake != 0; s->zones.resize(nz); memcpy(s->zones.data(), z, nz * sizeof(Zone)); s->away.assign(away, away + 4 * na); closed(*s); }
 API double sea_dist(Sea* s, double x, double y) { return s->dist(x, y); }
@@ -220,6 +237,18 @@ static uint16_t code(double z) { return (uint16_t)max(0.0, min(65535.0, nearbyin
 API void sea_deep(Sea* s, int n, const int32_t* t, uint16_t* out, float* high) { par(n, [&](int q) { const double DT = SQ / 512, x0 = s->OX + SQ * (t[q] % 32), top = TOP - SQ * (t[q] / 32); const bool rim = t[q] % 32 == 0 || t[q] % 32 == 31; double h = -1e9; for (int j = 0; j < 512; ++j) for (int i = 0; i < 512; ++i) { double z = s->ground((int)floor(x0 + DT * (i + .5)), (int)floor(top - DT * (j + .5))); if (rim) z = s->deep(x0 + DT * i, z); h = max(h, z); out[262144ll * q + 512 * j + i] = code(z); } high[q] = (float)h; }); }
 API void sea_deep_all(Sea* s, uint16_t* out) { par(2112, [&](int j) { for (int i = 0; i < 1024; ++i) { const double x = s->OX + (i + .5) * SQ / 32; out[1024 * j + i] = code(s->deep(x, s->ground((int)floor(x), (int)floor(TOP - (j + .5) * SQ / 32)))); } }); }
 API void sea_strength(Sea* s, uint8_t* out) { par(528, [&](int j) { for (int i = 0; i < 256; ++i) { double c[16][3]; for (int e = 0; e < 16; ++e) strength(*s, s->OX + (4 * i + e % 4 + .5) * SQ / 32, TOP - (4 * j + e / 4 + .5) * SQ / 32, c[e]); bc1(c, out + 8 * (256 * j + i)); } }); }
+// how high the water stands at each place: the game's own picture of it (512 x 1056 dots over all squares, 0 .. 65535 for -800 .. 800 m). By it the game knows how deep a lake is: without it a lake up on the land has no ripples, and it is dark under its water.
+// As in the game's picture a dot belongs to the lake that touches it, also when the lake begins half a dot beside it; where the sea is in the same dot, the one that covers more of it counts
+API void sea_level(Sea* s, uint16_t* out) {
+  const double DT = SPAN / 512, M = DT / 2; par(1056, [&](int j) { for (int i = 0; i < 512; ++i) {
+    out[512 * j + i] = 32779; if (s->lat.empty()) continue; const double x0 = s->OX + DT * i - WX, y0 = TOP - DT * (j + 1) - WY; bool any = false; // metres from the window's corner
+    for (int v = max(0, (int)floor((y0 - M) / 64)); v <= min(HA / 64 - 1, (int)floor((y0 + DT + M) / 64)) && !any; ++v) for (int u = max(0, (int)floor((x0 - M) / 64)); u <= min(WA / 64 - 1, (int)floor((x0 + DT + M) / 64)); ++u) any |= s->lat[(size_t)v * (WA / 64) + u] >= 0;
+    if (!any) continue; vector<pair<float, int>> in; int sea = 0; float beside = 0; double least = 1e18;
+    for (int v = max(0, (int)floor((y0 - M) / 4)); v < min(H4, (int)ceil((y0 + DT + M) / 4)); ++v) for (int u = max(0, (int)floor((x0 - M) / 4)); u < min(W4, (int)ceil((x0 + DT + M) / 4)); ++u) {
+      const double x = 4 * u + 2, y = 4 * v + 2, a = max(max(x0 - x, x - x0 - DT), 0.0), b = max(max(y0 - y, y - y0 - DT), 0.0); const int f = s->lat[(size_t)(v >> 4) * (WA / 64) + (u >> 4)]; const float up = f < 0 ? 0 : s->lift[256 * (size_t)f + 16 * (v & 15) + (u & 15)];
+      if (a > 0 || b > 0) { if (up > 0 && a * a + b * b < least) least = a * a + b * b, beside = up; continue; } if (up <= 0) { sea += s->h[(size_t)v * W4 + u] <= .3f; continue; } size_t k = 0; while (k < in.size() && in[k].first != up) ++k; if (k == in.size()) in.push_back({up, 0}); ++in[k].second; }
+    float up = sea ? 0 : beside; int most = sea; for (const auto& [z, n] : in) if (n > most || (n == most && z > up)) most = n, up = z; if (up > 0) out[512 * j + i] = (uint16_t)nearbyint((up + .3 + 800) / 1600 * 65535); } });
+}
 // the beach waves -> how many; then sizes and points can be asked for
 API int sea_waves(Sea* s) { plan(*s); return (int)s->waves.size(); }
 API int sea_wave(Sea* s, int i, int* kind, double* p) { const Wave& w = s->waves[i]; *kind = w.kind; if (p) memcpy(p, w.p.data(), w.p.size() * sizeof(Point)); return (int)w.p.size(); }
@@ -234,5 +263,3 @@ API int sea_beach(Sea* s, int room, int32_t* t, uint8_t* L, uint8_t* far_) {
     for (int v = 0; v < 8; ++v) for (int u = 0; u < 8; ++u) { int D[16][4]; bool full = false; for (int e = 0; e < 16; ++e) { const uint8_t* o = &P[i][4 * ((8 * (4 * v + e / 4) + 4) * 256 + 8 * (4 * u + e % 4) + 4)]; D[e][0] = o[2]; D[e][1] = o[1]; D[e][2] = o[0]; D[e][3] = o[3]; full |= o[2] || o[1] != 128 || o[0] || o[3] != 128; } if (full) bc7(D, far_ + 16 * ((8 * (N[i] / 32) + v) * 256 + 8 * (N[i] % 32) + u)); } }
   return k;
 }
-// squares of 512 m that lie nearer than m to the shore (their sea needs small pictures) -> 1 in out[2112]
-API void sea_near(Sea* s, double m, uint8_t* out) { memset(out, 0, 32 * 66); for (int j = 0; j < H4; ++j) for (int i = 0; i < W4; ++i) if (s->d[(size_t)j * W4 + i] < m && s->h[(size_t)j * W4 + i] < .3f) { const int a = (int)floor((WX + 4 * i + 2 - s->OX) / SQ), b = (int)floor((TOP - (WY + 4 * j + 2)) / SQ); if (a >= 0 && a < 32 && b >= 0 && b < 66) out[b * 32 + a] = 1; } }

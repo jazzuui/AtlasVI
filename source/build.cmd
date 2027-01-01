@@ -7,5 +7,5 @@ for /f "usebackq delims=" %%i in (`call "!VSWHERE!" -latest -products * -require
 if not defined VS_PATH exit /b 1
 call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
 if not exist out mkdir out
-cl /nologo /std:c++20 /O2 /arch:AVX2 /EHsc /MT /W4 /WX /permissive- /utf-8 /LD /Fo:out\sculptor.obj plugin\sculptor.cpp /Fe:out\IslandSculptor.asi /link /DLL || exit /b 1
+cl /nologo /bigobj /std:c++20 /O2 /arch:AVX2 /EHsc /MT /W4 /WX /permissive- /utf-8 /LD /Fo:out\sculptor.obj plugin\sculptor.cpp /Fe:out\IslandSculptor.asi /link /DLL || exit /b 1
 cl /nologo /std:c++20 /O2 /EHsc /MT /W4 /WX /permissive- /utf-8 /LD /Fo:out\travel.obj travel\travel.cpp /Fe:out\AtlasVITravel.asi /link /DLL /MANIFEST:EMBED,ID=2 || exit /b 1

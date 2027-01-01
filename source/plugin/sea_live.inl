@@ -17,7 +17,7 @@ void give_game(const std::wstring& folder) // the running game takes these files
 {
     const std::string o = slashed(folder), m = "{\"folder\":\"" + o + "\\\\stream\",\"lines\":\"" + o + "\\\\lines.txt\"}"; static constexpr char name[] = "atlasvi:swap"; if (g_host && g_host->size >= offsetof(vise_host_api_v1, emit_event) + sizeof(g_host->emit_event) && g_host->emit_event) g_host->emit_event(g_host->ctx, {name, sizeof name - 1}, {m.data(), m.size()}, 0);
 }
-bool can_live() { return !Live.broken && there(beside_builder(L"sea\\sea_live.py")) && GetEnvironmentVariableW(L"ATLASVI_PYTHON", nullptr, 0); }
+bool skins_busy(); bool can_live() { return !Live.broken && there(beside_builder(L"sea\\sea_live.py")) && GetEnvironmentVariableW(L"ATLASVI_PYTHON", nullptr, 0); }
 std::string live_want() { return Live.as_built ? "null" : sea_text(); }
 HANDLE g_helper_ends = nullptr; double g_helper_told = 0; // it was told to stop, but until it has really ended it holds the land's files, and a build could not write them
 bool helper_gone() // one that does not end by itself within five seconds is ended
@@ -42,7 +42,7 @@ void sea_live_tick(bool page)
     if (!Live.ready || Live.done < Live.asked) {
         std::string s; if (read_all(Live.dir + L"\\ready.json", s)) { Reader r{s}; const J v = r.read(); if (!r.bad && v["n"].i(-1) == Live.asked) {
             if (!v["error"].s.empty()) { live_failed(v["error"].s.c_str()); return; } if (!Live.ready) { Live.ready = true; log("[Sculptor] sea: the helper is ready after %.1f s", (t - Live.since) / 1000); return; }
-            Live.done = Live.asked; if (v["files"].i() > 0) { Live.answered = false; Live.sent = true; Live.since = t; log("[Sculptor] sea: %d files for the game, made in %d ms", v["files"].i(), v["ms"].i()); give_game(Live.dir + L"\\" + std::to_wstring(Live.done)); } else Live.shown = Live.asking; return; } }
+            Live.done = Live.asked; if (v["files"].i() > 0) { if (skins_busy()) { Live.done = Live.asked - 1; return; } Live.answered = false; Live.sent = true; Live.since = t; log("[Sculptor] sea: %d files for the game, made in %d ms", v["files"].i(), v["ms"].i()); give_game(Live.dir + L"\\" + std::to_wstring(Live.done)); } else Live.shown = Live.asking; return; } }
         if (WaitForSingleObject(Live.process, 0) == WAIT_OBJECT_0) { live_failed("the helper has ended"); return; } if (t - Live.since > 25000) live_failed("no answer from the helper"); return;
     }
     if (WaitForSingleObject(Live.process, 0) == WAIT_OBJECT_0) { sea_live_stop(); return; } // nothing was asked for half an hour: it starts again when it is needed

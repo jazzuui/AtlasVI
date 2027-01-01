@@ -24,8 +24,20 @@ The ground for AtlasVI
   makes open sea with a sea bed under it, 16.4 x 12.3 km, that AtlasVI raises into land you can walk on. AtlasVI starts this by itself.
   It takes about half a minute and 5 GB, and the folder must lie on the same drive as your maps: every new map shares its files and costs almost no room.
   It needs the folder source\builder of AtlasVI.
-  It also makes the green leaves for the ground and the blank pieces for roads. For the leaves it writes one small file into the folder game of AtlasVI: Windows
-  says that file is 1.9 GB big, but it takes only 0.1 MB. Please don't copy it to another place, there it would really get that big.
+  It also makes the ground's four pictures in fresher colours (grass, leaves, sand, sand with moss), out of your own copy of the game, and the blank pieces for roads.
+  For the pictures it writes two small files into the folder game of AtlasVI: Windows says each of them is almost 2 GB big, but it takes only 0.1 MB.
+  Please don't copy them to another place, there they would really get that big.
+
+A better look for a ground you have already
+  python better_ground.py "<a new folder>" "<paths.ini>"
+  Grounds made before AtlasVI 1.15 have coarser grass and paler colours. This makes the new look in a few seconds: two files for the ground and the four pictures.
+  AtlasVI does it by itself: "Update the Library" gives it to the ground for new maps, and a right click on a map, "Better ground", to that map. Your land stays as it is.
+
+A clean canvas
+  Add --clean to either line. An Empty Canvas lets the game bring the old land's things along and keeps them out of sight;
+  on a clean one they do not come into being at all: no script of the old land ever starts, its places have no icons,
+  and the big map's lists of its shops and houses are empty. It needs AtlasVI Loader 1.1.0 or newer.
+  Best used with a save with the story finished (100 %).
 
 The sizes
   A new canvas is as big as the game's own land. If you want another size, change the numbers in sizes.txt before you make one;

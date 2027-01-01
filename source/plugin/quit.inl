@@ -1,6 +1,6 @@
 // quit.inl: Close the game asks first: changes since the last Save? "Save and quit", "Quit without saving", "Cancel"; none? "Quit", "Cancel".
 // The editor also saves by itself every minute, so that a crash takes little. That is no Save of the user's: the plan as they saved it last is kept in <edits>\kept and comes back with "Quit without saving"; what is left out then lies in <edits>\left out until the next time.
-constexpr const wchar_t* kPlanFiles[] = {L"plan.json", L"terrain.bin", L"paint.bin", L"steps.bin", L"own.bin"};
+constexpr const wchar_t* kPlanFiles[] = {L"plan.json", L"terrain.bin", L"paint.bin", L"plants.bin", L"rock.bin", L"steps.bin", L"own.bin", L"dug.bin", L"skins.bin"};
 uint32_t g_touched_kept = 0;
 bool loose() { return g_touched != g_touched_kept; }
 bool copy_plan(const std::wstring& from, const std::wstring& to) // a file that is not there is not there afterwards either

@@ -1,13 +1,23 @@
 """formats.py: the game's file forms the builder reads and writes: names as numbers, resource files, 3D pieces, and the lists that say what stands where.
 
 How 3D pieces and lists are laid out follows VISE's scripts stream-prop (zdr.py, map_types.py, rsc8.py), MIT License, Copyright (c) 2026 letilav0. See LICENSES.txt."""
+import multiprocessing
+import os
 import struct
+import threading
 
 SYS, GFX = 0x50000000, 0x60000000                      # what a pointer into the first and the second part of a file starts with
 U, PUT = struct.unpack_from, struct.pack_into
 AXES = {0: (2, 1, 0), 1: (2, 0, 1), 2: (0, 1, 2)}      # which of x, y, z the three stored numbers of a point are
 BITS = (24, 24, 16)                                    # and how exactly each is stored
 M64 = (1 << 64) - 1
+
+
+def beside():
+    """what each helper of a pool does first: it ends by itself as soon as the program that started it is gone. A builder that somebody stops at the very moment it starts its helpers would leave them waiting for ever"""
+    parent = multiprocessing.parent_process()
+    if parent:
+        threading.Thread(target=lambda: (parent.join(), os._exit(1)), daemon=True).start()
 
 
 class Trouble(Exception):

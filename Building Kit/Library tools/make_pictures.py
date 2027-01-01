@@ -2,6 +2,7 @@
 
 The game is only read, never changed. The new folder must not exist yet. It gets pictures.pic, names.txt and lists.txt, which belong into the folder Assets. A second folder, "<new folder> (work)", is used on the way and deleted at the end.
 What is drawn: everything on the lists (*.bin) in Assets. Which packs of the game these things are in stands in packs.txt beside this file. Whole houses are drawn with their doors, lamps and porches when the folder House pieces is there (make_houses.py makes it).
+Nearly everything has a real screenshot, the pictures of the catalog, when the file photos.pic is in Assets. Then only the rest is drawn here. Without it everything is drawn.
 Pictures and names that are in Assets already and that this tool can't make, such as those of your own models, are kept.
 --launcher: also says how far it is in lines that begin with @, for AtlasVI."""
 import collections
@@ -22,6 +23,7 @@ sys.path[:0] = [HERE, os.path.join(KIT, 'Canvas tools')]
 import photo
 
 ASSETS, PIECES, FAST = os.path.join(KIT, 'Assets'), os.path.join(KIT, 'House pieces'), os.path.join(os.path.dirname(KIT), 'source', 'builder', 'fast')
+PHOTOS = os.path.join(ASSETS, 'photos.pic')             # real screenshots of nearly everything, in the form of pictures.pic: the editor shows them first, so these need no drawing
 ROOM = 3 * 1024 ** 3                                   # bytes that must be free: the packs in hand and the result
 GROUP = 24                                             # things for one worker at a time
 u = struct.unpack_from
@@ -29,8 +31,8 @@ u = struct.unpack_from
 
 # ---- what there is to draw
 def lists(folder=ASSETS):
-    """the paths of the Library's lists"""
-    return sorted(glob.glob(os.path.join(glob.escape(folder), '**', '*.bin'), recursive=True), key=lambda p: os.path.relpath(p, folder).lower())
+    """the paths of the Library's lists, without Mine.bin: the buildings taken from the catalog have their photos and names already"""
+    return sorted((p for p in glob.glob(os.path.join(glob.escape(folder), '**', '*.bin'), recursive=True) if os.path.basename(p).lower() != 'mine.bin'), key=lambda p: os.path.relpath(p, folder).lower())
 
 
 def numbers(paths):
@@ -124,6 +126,18 @@ def read_names(path):
         return {int(m[1], 16): m[2] for m in (re.match(r'([0-9A-Fa-f]{16})\t(.+)', l.rstrip('\r\n')) for l in h) if m}
 
 
+def photographed(path=PHOTOS):
+    """the numbers of all things that have a real screenshot. One of no length only says that the catalog leaves the thing out"""
+    if not os.path.isfile(path):
+        return set()
+    with open(path, 'rb') as h:
+        b = h.read(8)
+        if b[:4] != b'PIC1':
+            return set()
+        b = h.read(24 * u('<I', b, 4)[0])
+    return {k for k, _, size, _ in struct.iter_unpack('<QQII', b[:len(b) // 24 * 24]) if size}
+
+
 # ---- the workers
 def begin(folder, paints):
     global camera
@@ -183,9 +197,9 @@ def make(folder, paths, tell):
     if shutil.disk_usage(up).free < ROOM:
         raise game.Trouble('There is not enough room on this drive: it needs %.0f GB while it draws.' % (ROOM / 1024 ** 3))
     found = lists()
-    want, build = numbers(found), houses()
+    want, build, photos = numbers(found), houses(), photographed()
     pieces = {int(f[5:21], 16): os.path.join(PIECES, f) for f in os.listdir(PIECES) if re.fullmatch(r'hash_[0-9a-f]{16}\.zdr', f)} if os.path.isdir(PIECES) else {}
-    for_houses = {q for h, parts in build.items() if h in pieces for q, _ in parts} - set(pieces)
+    for_houses = {q for h, parts in build.items() if h in pieces and h not in photos for q, _ in parts} - set(pieces)
     with open(os.path.join(HERE, 'packs.txt'), encoding='utf-8') as h:
         packs = [l.strip() for l in h if l.strip() and l[0] != ';']
     work = folder + ' (work)'
@@ -229,35 +243,35 @@ def make(folder, paths, tell):
                             if number in for_houses:
                                 shutil.copyfile(path, os.path.join(work, 'kept', '%016x' % number))
                             if number in want and not (number in pieces and number in build):
-                                things.append((number, path, True))
+                                things.append((number, path, number not in photos))
                         groups = [things[k:k + GROUP] for k in range(0, len(things), GROUP)]
                         left[i] = len(groups)
                         for q in groups:
                             busy[ex.submit(draw, q)] = i
                     if not left[i]:
                         shutil.rmtree(os.path.join(work, str(i)), ignore_errors=True)
-                        step('Drawing the pictures, %d of %d' % (len(pictures), len(want)))
+                        step('Drawing the pictures, %d of %d' % (len(pictures), len(want - photos)))
             step('Drawing the houses')
             kept = {int(f, 16): os.path.join(work, 'kept', f) for f in os.listdir(os.path.join(work, 'kept'))}
             jobs = []
-            for h in want & set(pieces):
+            for h in (want & set(pieces)) - photos:
                 jobs.append((h, pieces[h], [(pieces.get(q) or kept.get(q), place) for q, place in build.get(h, []) if q in pieces or q in kept]))
             for number, picture in ex.map(draw_house, jobs, chunksize=2):
                 if picture:
                     pictures[number] = picture
         step('Checking it')
-        if len(pictures) < len(want) // 2:
+        if len(pictures) < len(want - photos) // 2:
             raise game.other_form('its models')
         made = len(pictures)
         for k, v in read_pictures(os.path.join(ASSETS, 'pictures.pic')).items():
             pictures.setdefault(k, v)
         names = {**read_names(os.path.join(ASSETS, 'names.txt')), **names, **own_names(found)}
         os.makedirs(folder, exist_ok=True)
-        write_pictures(os.path.join(folder, 'pictures.pic'), {k: v for k, v in pictures.items() if k in want})
+        write_pictures(os.path.join(folder, 'pictures.pic'), {k: v for k, v in pictures.items() if k in want and k not in photos})
         with open(os.path.join(folder, 'names.txt'), 'w', encoding='utf-8', newline='\n') as h:
             h.writelines('%016X\t%s\n' % (k, names[k]) for k in sorted(names) if k in want)
         with open(os.path.join(folder, 'lists.txt'), 'w', encoding='ascii', newline='\n') as h:
-            h.write(mark(found) + '\n')
+            h.write(mark(found) + (' photos' if photos else '') + '\n')      # photos: without that file most pictures would be missing, so the launcher offers to draw them
     except (ValueError, struct.error, IndexError) as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise game.other_form(e)
@@ -266,7 +280,7 @@ def make(folder, paths, tell):
         raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print('Done: %d pictures of %d things and %d names, %d MB, in %.0f s' % (made, len(want), sum(k in names for k in want), sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)) // 1024 ** 2, time.time() - t0))
+    print('Done: %d pictures of %d things (%d have a real screenshot) and %d names, %d MB, in %.0f s' % (made, len(want), len(want & photos), sum(k in names for k in want), sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)) // 1024 ** 2, time.time() - t0))
     tell('done %d' % len(os.listdir(folder)))
 
 

@@ -22,7 +22,14 @@ for l in L:
     elif k == 'C': clip = None
     elif k == 'r' and c > 0 and d > 0: put(a, b, a + c, b + d, lambda D, t, z: (D.rounded_rectangle([*t(a, b), max(t(a, b)[0], t(a + c, b + d)[0] - 1), max(t(a, b)[1], t(a + c, b + d)[1] - 1)], min(rnd, c / 2, d / 2) * z, fill=255), (al, col))[1])
     elif k == 'o' and c > 0 and d > 0: put(a - th, b - th, a + c + th, b + d + th, lambda D, t, z: (D.rounded_rectangle([*t(a - th / 2, b - th / 2), *t(a + c + th / 2, b + d + th / 2)], (min(rnd, c / 2, d / 2) + th / 2) * z, outline=255, width=max(1, round(th * z))), (al, col))[1])
+    elif k == 'm': # the see-through map of the page Water: its picture lies beside the scene
+        z = open(os.path.splitext(sys.argv[1])[0] + '.sea', 'rb').read(); w_, h_ = struct.unpack_from('<2i', z); m_ = Image.frombytes('RGBA', (w_, h_), z[8:]).resize((round(c), round(d)), Image.BILINEAR); I.paste(m_.convert('RGB'), (round(a), round(b)), m_.getchannel('A'))
     elif k == 'l': put(min(a, c) - th, min(b, d) - th, max(a, c) + th, max(b, d) + th, lambda D, t, z: (D.line([*t(a, b), *t(c, d)], fill=255, width=max(1, round(th * z))), (al, col))[1])
+    elif k == 'k' and c > 0:
+        if 'K' not in globals():
+            K = {}; big = open(os.path.join(sys.argv[4], 'photos.pic'), 'rb'); n = struct.unpack('<4sI', big.read(8))[1]; t = big.read(24 * n)
+            for i in range(n): m, at, size = struct.unpack_from('<QQQ', t, i * 24); K['%016X' % m] = (at, size)
+        if K.get(q[13], (0, 0))[1]: big.seek(K[q[13]][0]); I.paste(Image.open(io.BytesIO(big.read(K[q[13]][1]))).convert('RGB').resize((round(c), round(d)), Image.LANCZOS), (round(a), round(b)))
     elif k == 'p' and q[13] in P:
         at, size = P[q[13]]; f.seek(at); pic = Image.open(io.BytesIO(f.read(size))).convert('RGB').resize((round(c), round(d)), Image.LANCZOS); x, y = round(a), round(b); box = (x, y, x + pic.width, y + pic.height)
         if clip: e = (max(box[0], clip[0]), max(box[1], clip[1]), min(box[2], clip[2]), min(box[3], clip[3])); pic = pic.crop((e[0] - x, e[1] - y, e[2] - x, e[3] - y)) if e[2] > e[0] and e[3] > e[1] else None; x, y = e[0], e[1]

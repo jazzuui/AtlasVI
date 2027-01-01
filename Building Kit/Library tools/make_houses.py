@@ -1,4 +1,5 @@
 """make_houses.py <new folder> [paths.ini] [--launcher]: makes the houses of AtlasVI's Library out of your own copy of the game: whole ones, with solid walls, floors and roofs, their porches and stairs, and in 25 of them real rooms to walk into.
+Then the big buildings: skyscrapers, public buildings, shops and piers, each one out of several models with the solid walls that stand around them in the game.
 Beside them it makes what lets people drive on the editor's roads and bridges: 88 unseen, solid pieces.
 
 The game is only read, never changed. The new folder must not exist yet and must lie on the same drive as your maps. A second folder, "<new folder> (work)", is used on the way and deleted at the end.
@@ -14,7 +15,7 @@ import shutil
 import struct
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), 'Canvas tools')]
@@ -69,9 +70,30 @@ def model(job):
             b = h.read()
         s += bytes(-len(s) % 16)
         struct.pack_into('<Q', s, 0xC8, solids.BASE + len(s))
-        s += solids.solid(b[16:] if b[:4] == b'RSC8' else b, [solids.join(m) if len(m) > 1 else m[0] for m in kinds.values()], len(s))
+        s += solids.solid(b[16:] if b[:4] == b'RSC8' else b, [solids.join(m) if len(m) > 1 else m[0] for k in kinds.values() for m in handy(k)], len(s))
     write(out, resource(s, d[front:], 0xB, 0x1))
     return len(s)
+
+
+def handy(meshes):
+    """the meshes of one kind in groups that can each become one: a mesh has room for 65,535 points and as many shapes"""
+    groups, points, shapes = [[]], 0, 0
+    for m in meshes:
+        if groups[-1] and (points + len(m.points) > 60000 or shapes + len(m.shapes) > 60000):
+            groups.append([])
+            points = shapes = 0
+        groups[-1].append(m)
+        points, shapes = points + len(m.points), shapes + len(m.shapes)
+    return groups
+
+
+def spans(steps):
+    """[so many left out, so many taken, left out, taken ...] as [(first, behind the last)]"""
+    o, at = [], 0
+    for gap, many in zip(steps[::2], steps[1::2]):
+        o.append((at + gap, at + gap + many))
+        at += gap + many
+    return o
 
 
 def second_skin(job):
@@ -177,6 +199,29 @@ class Packs:
         folder = self.g._unpack(archive, os.path.join(self.g.work, '%d %s' % (pack, kind)), inner, '--kind', kind)
         self.found[pack, kind] = {int(f[5:21], 16) if f.startswith('hash_') else names.number(f.rsplit('.', 1)[0] if '.' in f else f): os.path.join(a, f) for a, _, F in os.walk(folder) for f in F}
 
+    def single(self, wanted):
+        """takes single files out of their packs, some at a time: [(pack, kind, number)]. The packs of the big buildings are 39 GB, and one file in twenty is needed"""
+        def one(q):
+            pack, kind, number = q
+            archive, inner = self.packs[pack]
+            folder = self.g._unpack(archive, os.path.join(self.g.work, 'single', '%d %s %s' % (pack, kind, number)), inner, '--kind', kind, '--entry', 'hash_' + number, quiet=True)
+            there = [os.path.join(a, f) for a, _, F in os.walk(folder) for f in F] if folder else []
+            return q, there[0] if len(there) == 1 else None
+        with ThreadPoolExecutor(max(2, min(8, os.cpu_count() or 2))) as ex:
+            for (pack, kind, number), path in ex.map(one, wanted):
+                if path is None:
+                    raise ValueError('the file %s is not in %s' % (number, self.packs[pack][1].rsplit('/', 1)[-1]))
+                self.found.setdefault((pack, kind), {})[int(number, 16)] = path
+
+    def drop(self, wanted):
+        """these single files are not needed any more"""
+        for pack, kind, number in wanted:
+            self.found[pack, kind].pop(int(number, 16))
+            to = os.path.join(self.g.work, 'single', '%d %s %s' % (pack, kind, number))
+            shutil.rmtree(to, ignore_errors=True)
+            if os.path.isfile(to + '.done'):                 # another building may want the same file later: then it is taken again
+                os.remove(to + '.done')
+
     def file(self, pack, kind, number):
         try:
             return self.found[pack, kind][int(number, 16)]
@@ -204,11 +249,13 @@ def make(folder, paths, tell):
     shutil.rmtree(work, ignore_errors=True)
     try:
         g = game.Game(s, None, work)
-        packs = Packs(plan, g)
+        packs, big = Packs(plan, g), plan['more']
+        many_packs = Packs(big, g)
         os.makedirs(folder, exist_ok=True)
         need = list(dict.fromkeys([(p, 'drawable') for _, p, *_ in plan['models']] + [(q[0], 'bound') for m in plan['models'] for q in m[5]] + [(f[1], f[2]) for f in plan['files']] + [(p, 'map types') for p, *_ in plan['rooms']['from']] + [(k[3], 'map types') for k in plan['skins']]))
         groups = [plan['models'][i:i + 40] for i in range(0, len(plan['models']), 40)]
-        many, n, t0 = len(need) + len(groups) + 4, 0, time.time()
+        some = [big['models'][i:i + 60] for i in range(0, len(big['models']), 60)]
+        many, n, t0 = len(need) + len(groups) + 6 + 2 * len(some), 0, time.time()
 
         def step(words):
             nonlocal n
@@ -227,6 +274,17 @@ def make(folder, paths, tell):
                                          [(packs.file(q[0], 'bound', q[1]), *q[2:]) for q in pieces]) for out, p, num, front, size, pieces in group]))
                 step('Building the insides of walls')
                 list(ex.map(second_skin, [(os.path.join(folder, name + '.zdr'), packs.file(m[1], 'drawable', m[2]), m[3], m[4], keep) for name, m, keep in ((k[0], plan['models'][k[1]], k[2]) for k in plan['skins'])]))
+            step('Taking the walls of the big buildings')
+            many_packs.single([(p, 'bound', number) for p, number in big['solids']])
+            with ProcessPoolExecutor(max(1, min(6, (os.cpu_count() or 2) - 1))) as ex:
+                for i, group in enumerate(some):
+                    step('Taking the big buildings, %d of %d' % (min(60 * i + 60, len(big['models'])), len(big['models'])))
+                    one = [(p, 'drawable', number) for number, p, *_ in group]
+                    many_packs.single(one)
+                    step('Building, %d of %d' % (min(60 * i + 60, len(big['models'])), len(big['models'])))
+                    list(ex.map(model, [(os.path.join(folder, 'hash_%s.zdr' % number), many_packs.file(p, 'drawable', number), front, size, mould,
+                                         [(many_packs.file(big['solids'][k][0], 'bound', big['solids'][k][1]), which, at[:3], at[3:], (0.0, 0.0, 0.0), spans(steps)) for k, which, steps in pieces]) for number, p, front, size, at, pieces in group]))
+                    many_packs.drop(one)
             step('Building what makes roads solid')
             roads = plan['roads']
             pieces = [roads['name'] % i for i in range(roads['many'])]
@@ -247,7 +305,15 @@ def make(folder, paths, tell):
             p, num, size, at = roads['line']
             line = read(packs.file(p, 'map types', num), size)[at:at + r['size']]
             entries += [road_entry(renamed(line, name), roads) for name in pieces]
-            write(os.path.join(folder, r['name']), resource(new_list(read(packs.file(r['mould'][0], 'map types', r['mould'][1]), r['mould'][2]), r, entries), b'', 0, 3))
+            shape = read(packs.file(r['mould'][0], 'map types', r['mould'][1]), r['mould'][2])
+            write(os.path.join(folder, r['name']), resource(new_list(shape, r, entries), b'', 0, 3))
+            many_packs.single([(p, 'map types', num) for _, all_ in big['lists'] for p, num, *_ in all_ if (p, 'map types') not in many_packs.found or int(num, 16) not in many_packs.found[p, 'map types']])
+            for name, all_ in big['lists']:
+                entries = []
+                for p, num, size, where, solid in all_:
+                    d = read(many_packs.file(p, 'map types', num), size)
+                    entries += [solid_too(d[at:at + r['size']]) if at in solid else d[at:at + r['size']] for at in where]
+                write(os.path.join(folder, name), resource(new_list(shape, r, entries), b'', 0, 3))
         except (ValueError, struct.error, IndexError) as e:
             raise game.other_form(e)
         step('Checking it')
@@ -262,7 +328,7 @@ def make(folder, paths, tell):
         with open(os.path.join(folder, 'solids.txt'), 'w', encoding='ascii', newline='\n') as h:
             h.write(''.join('%016X %08X %s\n' % (*numbers(name), name) for name in pieces))      # AtlasVI tells the editor by this list
         there = os.listdir(folder)
-        made = len(plan['models']) + len(plan['skins']) + len(plan['files']) + len(pieces) + 5
+        made = len({m[0] for m in plan['models']} | {m[0] for m in big['models']}) + len(big['lists']) + len(plan['skins']) + len(plan['files']) + len(pieces) + 5
         if len(there) != made:
             raise game.Trouble('%d files were made, but %d are in the folder.' % (made, len(there)))
     except BaseException:                          # half the houses are of no use; the folder is new, so everything in it is from here

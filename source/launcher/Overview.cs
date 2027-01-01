@@ -4,6 +4,7 @@ namespace AtlasVI
 {
     public sealed class Land // the heights of a map: what it began with, and what was shaped since then
     {
+        struct Pool { public float level; public int x0, y0, x1, y1; } readonly Dictionary<long, List<Pool>> pools = new Dictionary<long, List<Pool>>(); // the water of the lakes, by the squares of 64 m it lies in
         public int X0, Y0, W, H; float floor; float[] start; int step = 1, sw, sh; readonly Dictionary<long, int> at = new Dictionary<long, int>(); float[] shaped = new float[0]; public bool Any;
         static long Key(int i, int j) { return ((long)i << 32) ^ (uint)j; }
         public static Dictionary<string, string> Ini(string file) { var v = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); foreach (string l in File.ReadAllLines(file)) { int e = l.IndexOf('='); if (e > 0 && l[0] != ';') v[l.Substring(0, e).Trim()] = l.Substring(e + 1).Trim(); } return v; }
@@ -15,6 +16,18 @@ namespace AtlasVI
         {
             var o = new List<int>(); Match m = Regex.Match(t, "\"" + part + "\"\\s*:\\s*\\{[^{}]*?\"fields\"\\s*:\\s*\\[((?:\\s*\\[[^\\]]*\\]\\s*,?)*)\\s*\\]"); if (m.Success) foreach (Match n in Regex.Matches(m.Groups[1].Value, "-?\\d+")) o.Add(int.Parse(n.Value, CultureInfo.InvariantCulture)); return o;
         }
+        void Lakes(string plan) // {"at": [x, y], "level": metres, "water": [[west, south, east, north], ...]}
+        {
+            foreach (Match m in Regex.Matches(plan, "\"level\"\\s*:\\s*(-?[\\d.]+)\\s*,\\s*\"water\"\\s*:\\s*\\[((?:\\s*\\[[^\\]]*\\]\\s*,?)*)\\s*\\]"))
+            {
+                float z; if (!float.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue; var n = Regex.Matches(m.Groups[2].Value, "-?\\d+").Cast<Match>().Select(q => int.Parse(q.Value, CultureInfo.InvariantCulture)).ToArray();
+                for (int i = 0; i + 3 < n.Length; i += 4) { var p = new Pool { level = z, x0 = n[i], y0 = n[i + 1], x1 = n[i + 2], y1 = n[i + 3] }; if (p.x1 <= p.x0 || p.y1 <= p.y0 || p.x1 - p.x0 > 70000 || p.y1 - p.y0 > 70000) continue; for (int x = p.x0 >> 6; x <= p.x1 >> 6; ++x) for (int y = p.y0 >> 6; y <= p.y1 >> 6; ++y) { List<Pool> l; if (!pools.TryGetValue(Key(x, y), out l)) pools[Key(x, y)] = l = new List<Pool>(); l.Add(p); } }
+            }
+        }
+        public bool Wet(float x, float y, float z) // does a lake stand over land of this height here?
+        {
+            List<Pool> l; if (pools.Count == 0 || !pools.TryGetValue(Key(Down(x) >> 6, Down(y) >> 6), out l)) return false; foreach (var p in l) if (z < p.level && x >= p.x0 && x < p.x1 && y >= p.y0 && y < p.y1) return true; return false;
+        }
         public static Land Read(Map m)
         {
             var v = Ini(m.Ini); float[] a = Area(m.Ini); if (a == null) return null; var l = new Land { X0 = (int)a[0], Y0 = (int)a[1], W = (int)a[2], H = (int)a[3] }; string s; if (l.W > 70000 || l.H > 70000) return null;
@@ -23,7 +36,7 @@ namespace AtlasVI
                 l.step = 8; l.sw = l.W / 8; l.sh = l.H / 8; l.start = new float[l.sw * l.sh]; var row = new byte[4 * l.W]; using (var f = new FileStream(Path.GetFullPath(Path.Combine(m.Folder, s)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16)) for (int y = 0; y < l.sh; ++y) { f.Seek(4L * l.W * (y * 8 + 4), SeekOrigin.Begin); for (int n = 0; n < row.Length;) { int k = f.Read(row, n, row.Length - n); if (k <= 0) throw new EndOfStreamException("the heights are too short"); n += k; } for (int x = 0; x < l.sw; ++x) if ((l.start[y * l.sw + x] = BitConverter.ToSingle(row, 4 * (x * 8 + 4))) > 0) l.Any = true; }
             }
             else { l.floor = v.TryGetValue("floor", out s) ? float.Parse(s, CultureInfo.InvariantCulture) : -60; }
-            string plan = Path.Combine(m.Edits, "plan.json"), data = Path.Combine(m.Edits, "terrain.bin"); if (File.Exists(plan) && File.Exists(data)) { var n = Numbers(File.ReadAllText(plan), "terrain"); byte[] b = File.ReadAllBytes(data); if (n.Count % 2 == 0 && b.Length == n.Count / 2 * 16384) { l.shaped = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, l.shaped, 0, b.Length); for (int i = 0; i < n.Count; i += 2) l.at[Key(n[i], n[i + 1])] = i / 2 * 4096; } }
+            string plan = Path.Combine(m.Edits, "plan.json"), data = Path.Combine(m.Edits, "terrain.bin"); if (File.Exists(plan) && File.Exists(data)) { string text = File.ReadAllText(plan); try { l.Lakes(text); } catch (Exception) { l.pools.Clear(); } var n = Numbers(text, "terrain"); byte[] b = File.ReadAllBytes(data); if (n.Count % 2 == 0 && b.Length == n.Count / 2 * 16384) { l.shaped = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, l.shaped, 0, b.Length); for (int i = 0; i < n.Count; i += 2) l.at[Key(n[i], n[i + 1])] = i / 2 * 4096; } }
             if (!l.Any) foreach (var q in l.at) { for (int i = 0; i < 4096 && !l.Any; i += 5) l.Any = l.shaped[q.Value + i] + l.floor > 0; if (l.Any) break; } return l;
         }
         static int Down(float v) { return (int)Math.Floor(v); }
@@ -62,7 +75,7 @@ namespace AtlasVI
         public static Bitmap Draw(Land l, Bitmap sea)
         {
             int w = sea.Width, h = sea.Height; float k = Math.Max(l.W / (w * Part), l.H / (h * Part)), mx = l.X0 + l.W / 2f, my = l.Y0 + l.H / 2f; Middle(l, ref mx, ref my); var z = new float[w * h]; var wet = new float[w * h]; // k: metres in one point of the picture
-            System.Threading.Tasks.Parallel.For(0, h, y => { for (int x = 0; x < w; ++x) { float a = 0, land = 0; for (int q = 0; q < 4; ++q) { float t = l.Height(mx + (x + (q % 2) * .5f + .25f - w / 2f) * k, my - (y + (q / 2) * .5f + .25f - h / 2f) * k); a += t; if (t > 0) land += .25f; } z[y * w + x] = a / 4; wet[y * w + x] = land; } });
+            System.Threading.Tasks.Parallel.For(0, h, y => { for (int x = 0; x < w; ++x) { float a = 0, land = 0; for (int q = 0; q < 4; ++q) { float ex = mx + (x + (q % 2) * .5f + .25f - w / 2f) * k, ey = my - (y + (q / 2) * .5f + .25f - h / 2f) * k, t = l.Height(ex, ey); a += t; if (t > 0 && !l.Wet(ex, ey, t)) land += .25f; } z[y * w + x] = a / 4; wet[y * w + x] = land; } });
             var share = (float[])wet.Clone(); var near = Soft((float[])wet.Clone(), w, h, 6); var far = Soft((float[])wet.Clone(), w, h, 20); var lk = sea.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format32bppRgb); var px = new int[w * h]; Marshal.Copy(lk.Scan0, px, 0, px.Length);
             System.Threading.Tasks.Parallel.For(0, h, y =>
             {

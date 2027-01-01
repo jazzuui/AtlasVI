@@ -46,23 +46,23 @@ class Live:
         if self.sea:
             self.sea.close()
         self.first = self.now = plan.get('sea') or {}
-        self.sea, self.colours = coast.Sea(fields, metres, bool(self.now.get('calm_coast', True)), coast.places(self.now)), {}
+        self.sea, self.colours = coast.Sea(fields, metres, bool(self.now.get('calm_coast', True)), coast.places(self.now), coast.lakes(self.now)), {}
         self.look()
 
     def look(self):
-        self.whole, self.strong, self.waves = self.sea.colour_all(), self.sea.strength(), self.sea.waves()
+        self.whole, self.strong, self.waves = self.sea.colour_all(), (self.sea.strength(), self.sea.level()), self.sea.waves()
         self.beach = self.sea.beach()
 
     def change(self, sea, out):
         """gives back how many files lie in <out> now"""
         sea = self.first if sea is None else sea
-        zones = coast.places(sea)
+        zones, waters = coast.places(sea), coast.lakes(sea)
         if sea == self.now:
             return 0
-        N = sorted(coast.tinted(self.now.get('zones', [])) | coast.tinted(zones) | set(self.colours))
+        N = sorted(coast.tinted(self.now.get('zones', [])) | coast.tinted(zones) | coast.wet(coast.lakes(self.now)) | coast.wet(waters) | set(self.colours))
         self.colours.update(self.sea.colour([n for n in N if n not in self.colours]))      # as the game has them now
         whole, strong, waves, (squares, all_) = self.whole, self.strong, self.waves, self.beach
-        self.sea.turn(bool(sea.get('calm_coast', True)), zones)
+        self.sea.turn(bool(sea.get('calm_coast', True)), zones, waters)
         self.now = sea
         self.look()
         made, new_list, make = {}, None, self.files.make
@@ -76,7 +76,7 @@ class Live:
         if strong != self.strong:
             f = 'ocean_control_maps.ztd'
             with open(next(p for p in (os.path.join(self.world, d, f) for d in ('before-edits', 'stream')) if os.path.exists(p)), 'rb') as h:
-                made[f] = make('strong', [self.strong], self.files.second(h.read()))
+                made[f] = make('strong', [self.strong[0]], self.files.second(h.read()), self.strong[1])
         if waves != self.waves:
             now, over = self.beach
             for n in sorted(set(squares) | set(now)):

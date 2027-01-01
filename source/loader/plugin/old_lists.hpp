@@ -7,6 +7,17 @@
 namespace atlasvi {
 inline constexpr uint64_t kOldScenes[] = {0x052EDB46D13E810F, 0x0A6BEAE9DBBBAFBD, 0x5E9D3950D7F02B30};
 inline constexpr uint64_t kOldEffects[] = {0x8EC3FF62D1D792B0, 0xB35DD1552108158F};
+// The old land's dance floors and their like: the 43 lists of areas of the game's own pack that hold a volume with a thing to do in it (84 volumes, 63 of them a "dance volume": standing in one,
+// the game offers DANCE, also over open sea). Left out the same way. The other lists of that pack stay: without them no car is made.
+inline constexpr uint64_t kOldDances[] = {
+    0x00E598E4CF974F24, 0x0436AE59C997BCCF, 0x0789EB86219382FC, 0x08D33B1D03A31500, 0x1470C3CCD8DC0F6A, 0x1C125C99ECB4D931,
+    0x1C432A808785BA63, 0x216B69A477766DAF, 0x2208D52083D6D5AD, 0x2F99259F7D1A30F2, 0x31224F9B447B70C3, 0x3DA06E9B86E8E795,
+    0x4050F53A77381A6A, 0x443F0FEE8D6A6C1F, 0x4EE8C2FEBE9C615C, 0x569EDF968FC94A5A, 0x630676EEF5708575, 0x6D373997628D1F7D,
+    0x70D94BDB0F702440, 0x85F7E7351F183F0D, 0x88F41F5BF9E30F02, 0x8C107DB197FF4E0C, 0x8C9FB4340FFBA261, 0x8D1F2E7D3751A9D9,
+    0x999ABA46102FAD9A, 0xA838D861957DBBAE, 0xAB09DAC2BCF46790, 0xB088534A92E3A9E0, 0xB2156039C8C879C1, 0xBCE3936D5CB306AD,
+    0xC28D20CC868E52F7, 0xC3B74106CD7AA23A, 0xC9FC23AEB5324232, 0xCCEE63390A0317DB, 0xD50102DF75421E04, 0xD7BB48F2525CAB1E,
+    0xDE66556F4FC4091B, 0xE459762438B4C811, 0xE54952AFC38344D4, 0xE6A65B569D2BCFA6, 0xED1CB361940F4F99, 0xF7B29C04E0A8E138,
+    0xFB58322C0BCA2AEE};
 // Three boxes of the same pack hang a whole little place of the old land into every world, far in the south-west (x -8638..-7354, y -6328..-5125): 129 lists of placed things, left out like the "m" lines
 // of a list.
 inline constexpr uint64_t kOldPlaces[] = {
@@ -32,14 +43,6 @@ inline constexpr uint64_t kOldPlaces[] = {
     0xE443064A3F331F86, 0xE631FF89C2712A0A, 0xE644C66A6A276CC0, 0xE96A6EB62CBFD9D0, 0xEAA7E3AE2B610DB4, 0xEAB466FDD9335318,
     0xEF13FCEE70D95041, 0xEFF88CED21F25856, 0xF1AFAA0CE68830C1, 0xF1F841E8BC0FDFCF, 0xF4CACA524A690EFE, 0xF8B0CEB567D6042E,
     0xFAC4D6FBFFE38EC6, 0xFBDB4AB3A7CFE59F, 0xFC43ADA972ABBAE3,
-};
-// The same little place from afar: its ground as one sees it from up to 12 km away, and its plants (20 lists, all out of the square s09_w13_s12_w16 of the pack). They lie just beyond the
-// south-west corner of the ground AtlasVI builds on and showed there as low land on the horizon.
-inline constexpr uint64_t kOldFarPlaces[] = {
-    0x03B673F278F256C1, 0x16D1A17BBD201F71, 0x1BB775CDF4DE1E13, 0x2914B8E4E1174F36, 0x39A21E11E70E544F, 0x4E2D56EFABF2D2D0,
-    0x72BC869850AABA41, 0x768FA209B0E73159, 0x797387B3F7F3E0FC, 0x90D3807BC26FE947, 0xA16050C80008DEFF, 0xB32541AF9F3F1E71,
-    0xB348E85EFFC69C63, 0xD1B78C5BA902BF78, 0xD408E4C6C4291CA1, 0xE063A410D16649DA, 0xE698E78CD553814F, 0xF6C318C2CE4DE006,
-    0xFBD5664DB875B3C5, 0xFFF58E1BC7670822,
 };
 // The old land's view blockers: 744 lists without any thing in them, shaped like the old land (pack levels/americas/map/terrain/occlusion/generatedoccluders). The game uses them to leave
 // out what lies behind a hill. On a map of one's own they hide whatever lies lower than the old land did: seen from above the sea was not drawn over the old land's places, only its bare

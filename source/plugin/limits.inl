@@ -20,6 +20,10 @@ bool limits_away(uint8_t* base) // all of them or none
     for (size_t i = 0; i < std::size(kLimits); ++i) if (!put_bytes(base + kLimits[i].rva, kLimits[i].will, kLimits[i].size)) { log(LIMITS_NAME " limits: %s cannot be changed", kLimits[i].what); while (i--) put_bytes(base + kLimits[i].rva, kLimits[i].is + kLimits[i].before, kLimits[i].size); return false; }
     return true;
 }
+// The game's world is a box, and it ends 2,700 m up: what is put down higher gets no place. The box stands in the program twice, once as it is written there and once as it was copied at the start; and its height once more as a number of its own, which 22 other places ask, among them the one that makes cars
+constexpr uint32_t kWorldTop[] = {0x0615B258, 0x0A9D6098, 0x0615DD3C}; constexpr float kWorldTopIs = 2700, kWorldTopWill = 8000 /* seen in the game with land of 4,400 m, 2026-12-31 */;
+bool world_top(uint8_t* base, float z) { static float is = kWorldTopIs; const auto holds = [&](uint32_t at, float v) { return same_bytes(base + at, reinterpret_cast<const uint8_t*>(&v), 4); }; const bool first = holds(kWorldTop[0], is) && holds(kWorldTop[2], is), second = holds(kWorldTop[1], is); if (!first) { log(LIMITS_NAME " the top of the world is not where it should be"); return false; }
+    const bool ok = put_bytes(base + kWorldTop[0], reinterpret_cast<const uint8_t*>(&z), 4) && put_bytes(base + kWorldTop[2], reinterpret_cast<const uint8_t*>(&z), 4) && (!second || put_bytes(base + kWorldTop[1], reinterpret_cast<const uint8_t*>(&z), 4)); log(LIMITS_NAME " the top of the world: %.0f m, was %.0f%s%s", z, is, second ? "" : ", its copy is not there yet", ok ? "" : ": IT CANNOT BE CHANGED"); if (ok) is = z; return ok; }
 void limits_back(uint8_t* base) { for (const LimitPlace& l : kLimits) put_bytes(base + l.rva, l.is + l.before, l.size); }
 void hold_ceiling(uint8_t* p) // scripts of the game set it now and then
 {

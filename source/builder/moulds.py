@@ -5,6 +5,7 @@ import json
 import os
 import struct
 
+import sharp
 from formats import GFX, PUT, SYS, Pieces, U
 
 ARCHIVE, GROUND = 'levels.rpf', 'levels/americas/map/terrain/'
@@ -24,6 +25,15 @@ BLACK, FLAT, PATCHES = (0x3FB347DACE547EF9, 0x91EA5F81), (0x984614F3CA6C6FD5, 0x
 PLACES = {9: GRASS[0], 5: GRASS[1], 11: GRASS[2], 12: MOSS[0], 0: MOSS[1], 10: MOSS[2], 13: LEAVES[0], 1: LEAVES[1], 7: LEAVES[2], 14: SAND[0], 4: SAND[1], 15: SAND[2], 2: BLACK, 3: BLACK, 8: FLAT, 16: PATCHES}
 PICTURES = sorted({p[0] for p in PLACES.values()})
 ROAD_PICTURES = [0x18E903E65817E41B, 0x392832A8BB6AFC90, 0x3AC4F8C8E4088FAF, 0x44CC8FA18A6B1FB2, 0xC16AF270FA7D0171, 0xF8157AF6839AA902]      # what the editor's road pieces wear
+POINT = {0: (8, 16), 4: (4, 41), 9: (4, 24), 24: (4, 28), 25: (4, 28), 26: (4, 28), 28: (8, 16), 29: (8, 16), 30: (8, 16)}      # what this paint knows of each point: bytes and form
+
+# Soft light and dark on land (fast\shade.cpp): the light of a point times `often` multiplies the colour of the pictures there, 1 = as the picture is. What each number is: see there, in this order
+SOFT = dict(
+    often=2.0, level=(.90, .965, .87),
+    slow=(.70, .60, .30), lush=(.87, .93, .90), fresh=(1.14, 1.085, 1.0),
+    size=(90.0, 34.0, 11.0), weight=(1.0, .80, .50), dark=(.78, .76, .80), light=(1.22, 1.19, 1.08),
+    sand_dark=(.86, .84, .81), sand_light=(1.07, 1.06, 1.05), sand=(.55, .75),
+    bend=(12.0, 140.0), small=(1.8, 14.0), second=(5.6, 31.0), far=(.5, .25))
 POINT = {0: (8, 16), 4: (4, 41), 9: (4, 24), 24: (4, 28), 25: (4, 28), 26: (4, 28), 28: (8, 16), 29: (8, 16), 30: (8, 16)}      # what this paint knows of each point: bytes and form
 
 
@@ -65,7 +75,7 @@ def paint(raw, which, raw_look, look):
                 format=s[p.format:p.format + 0x140], desc=s[p.desc:p.desc + 0x20], head=head, order=order, ids=[order.index(at[x >> 7]) if x else -1 for x in U('<23I', head)])
 
 
-def piece(raw, p, places=PLACES):
+def piece(raw, p, places=PLACES, second=771.6):
     """the shell with one part in paint p that shows these pictures. Returns its first part, and where the numbers stand that differ from piece to piece"""
     f = Pieces(raw)
     m, = f.models()
@@ -124,8 +134,8 @@ def piece(raw, p, places=PLACES):
     x = f.lead(d + 0xB0)
     _need(U('<HH', S, x + 8) == (4, 4) and U('<HH', S, x + 0x38) == (1, 1) and U('<HH', S, f.lead(x + 0x20)) == (0, 1), 'a small ground piece')
     last = U('<H', S, f.lead(x + 0x30) + 2)[0]
-    pointer(x, add(struct.pack('<4f', 16.0, 771.6, 1.0, 0.0)))
-    pointer(x + 0x30, add(struct.pack('<HH', last, last)))
+    pointer(x, add(struct.pack('<4f', 16.0, second, 1.0, 0.0)))
+    pointer(x + 0x30, add(struct.pack('<HH', 0, last)))        # without a box the game never asks for the sharp pictures (sharp.py)
     # the whole
     S[d + 0x80] |= 1
     S.extend(bytes(-len(S) % 16))
@@ -141,24 +151,38 @@ def ground_paint(read):
     return paint(read(ARCHIVE, GROUND + PAINT[0], PAINT[1]), PAINT[2], read(ARCHIVE, GROUND + LOOK[0], LOOK[1]), LOOK[2])
 
 
+def soft(p):
+    """the paint with the light of the points switched on. Four numbers belong together, one for each ground: golden sand, sand with moss, grass, leaves.
+    112: the light multiplies the picture (and does not take the place of its colour); 116: how often it is taken; 120: how much it counts; 124: the switch for all; 130: 0 = everywhere, not only where the picture's mask says so. And sharp.py's"""
+    c = list(struct.unpack('<184f', p['settings']))
+    c[112:125] = [1.0] * 4 + [SOFT['often']] * 4 + [1.0] * 5
+    c[130] = 0.0
+    for k, v in sharp.SOFTER.items():
+        c[k] = v
+    return dict(p, settings=struct.pack('<184f', *c))
+
+
 def make(read, folder):
     """read(archive, pack, name) -> the bytes of one file of the game"""
     os.makedirs(folder)
-    p = ground_paint(read)
-    S, at, own, big = piece(read(ARCHIVE, GROUND + SHELL[0], SHELL[1]), p)
+    p = soft(ground_paint(read))
+    S, at, own, big = piece(read(ARCHIVE, GROUND + SHELL[0], SHELL[1]), p, second=SOFT['second'][0] ** 2)
     solid = read(ARCHIVE, GROUND + SOLID[0], SOLID[1])
     _need(solid[0x10:0x12] == b'\x06\x01', 'its solid ground')
     with open(os.path.join(folder, 'solid.bin'), 'wb') as h:
         h.write(solid)
-    return keep(folder, S, at, own, big, p) + 1
+    return keep(folder, S, at, own, big, p, SOFT) + 1
 
 
-def keep(folder, S, at, own, big, p):
+def keep(folder, S, at, own, big, p, greens=None):
     """a mould as three files, for pieces.Maker"""
     os.makedirs(folder, exist_ok=True)
     for name, data in (('piece.bin', S), ('head.bin', p['head'])):
         with open(os.path.join(folder, name), 'wb') as h:
             h.write(data)
     with open(os.path.join(folder, 'piece.json'), 'w') as h:
-        json.dump(dict(at=at, own=own, big=big, order=p['order'], ids=p['ids'], flags=U('<I', p['format'], 0x138)[0] & 0x3FF, last=p['desc'][12]), h)
+        q = dict(at=at, own=own, big=big, order=p['order'], ids=p['ids'], flags=U('<I', p['format'], 0x138)[0] & 0x3FF, last=p['desc'][12])
+        if greens:
+            q['soft'] = [n for v in greens.values() for n in (v if isinstance(v, tuple) else (v,))]
+        json.dump(q, h)
     return 3

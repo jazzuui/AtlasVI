@@ -1,8 +1,12 @@
-"""make_ground.py <new folder> [paths.ini] [--launcher]: makes the ground AtlasVI builds new maps on, out of your own copy of the game: open sea with a sea bed of 16.4 x 12.3 km that the editor can raise into land.
+"""make_ground.py <new folder> [paths.ini] [--launcher] [--clean] [--small] [--size=24]: makes the ground AtlasVI builds new maps on, out of your own copy of the game: open sea with a sea bed that the editor can raise into land.
 
 The game is only read, never changed. The new folder must not exist yet and must lie on the same drive as your maps. A second folder, "<new folder> (work)", is used on the way and deleted at the end.
---launcher: also says how far it is in lines that begin with @, for AtlasVI."""
+--launcher: also says how far it is in lines that begin with @, for AtlasVI.
+--clean: a clean ground: on the maps made from it nothing of the old land comes into being at all (see make_canvas.py).
+--small: the ground takes a fifth of the room on the disk (Windows' own compression for files that are only read). It takes longer to make.
+--size=: how large: 16 (16.4 x 12.3 km, the usual one), 20 (20.5 x 20.5 km) or 24 (24.6 x 24.6 km)."""
 import configparser
+import math
 import os
 import re
 import shutil
@@ -29,9 +33,13 @@ import settings
 import sizes
 
 WATER = 'data/levels/americas/water/'
+EAST = 12                                          # the grid of the sea lies so many squares of 512 m farther east than the game's own, so that it covers the ground
 MORE = 400                                         # how far the big map can be moved beyond the ground, in metres
 ZOOM = 0.022                                       # how far the big map zooms out: the ground from side to side
 NEEDS = 6 * 1024 ** 3                              # room on the disk while it works, and a little for the first map
+SIZE = next((a[7:] for a in sys.argv if a.startswith('--size=')), '16')      # which of ground.SIZES
+LITTLE = '--small' in sys.argv                     # the files of the ground take less room (small.py)
+SMALL = .45                                        # of the room it needs otherwise
 
 
 def stream(world):
@@ -67,7 +75,7 @@ def shapes(g, world):
 
 def _packs(g):
     """the unpacked lists of every block, and the numbers of its solid ground"""
-    B = ground.BLOCKS + (ground.ROADS,)
+    B = tuple(ground.SIZES[SIZE][5]) + (ground.ROADS,)
     inner = {(b, c): ground.TERRAIN + b + '/' + c for b in B for c in ground.cells(b)}
     with ThreadPoolExecutor(6) as ex:
         meta = dict(zip(B, ex.map(lambda b: g.take('levels.rpf', ground.TERRAIN + b + '/' + b + '_metadata'), B)))
@@ -77,47 +85,53 @@ def _packs(g):
         for n, kind, name in files:
             if kind == 'bound':
                 solids[b][name.startswith('hi@')].append(n)
-    return meta, solids
+    has = {}
+    for b in ground.LEND.get(SIZE, ()):                            # a big ground also takes the names of pieces of blocks that it does not load
+        has[b] = ground.names(b, {n for p in (b, b + '_lod') for n, _, _ in g.numbers('levels.rpf', ground.TERRAIN + b + '/' + p)})
+    return meta, solids, has
 
 
 def pieces(g, world):
     import json
-    meta, solids = _packs(g)
+    meta, solids, has = _packs(g)
     before = len(os.listdir(stream(world)))
-    new, plan = ground.make(meta, solids, moulds(world), stream(world))
+    new, plan = ground.make(meta, solids, moulds(world), stream(world), SIZE, has, LITTLE)
     with open(os.path.join(moulds(world), 'ground.json'), 'w') as h:
         json.dump(plan, h, separators=(',', ':'))
     from moulds import PICTURES, ROAD_PICTURES
-    add_settings(world, ['', '# The grid of the sea lies so many squares of 512 m farther east', 'W 12', '', '# The ground, made by make_ground.py. U: its pictures; m and b: lists and solid ground of the game that stay out; P and Q: where our lists and solid ground lie; V: our pieces']
+    add_settings(world, ['', '# The grid of the sea lies so many squares of 512 m farther east', 'W %d' % EAST, '', '# The ground, made by make_ground.py. U: its pictures; m and b: lists and solid ground of the game that stay out; P and Q: where our lists and solid ground lie; V: our pieces']
                  + ['U %016x' % n for n in PICTURES + ROAD_PICTURES] + new)
     folder = os.path.join(os.path.dirname(world), 'lists')
     os.makedirs(folder)
     write(os.path.join(folder, 'far.bin'), ground.far(plan))
     write(os.path.join(folder, 'tiles.bin'), b'')
-    return len(os.listdir(stream(world))) - before + 3
+    with open(os.path.join(moulds(world), sharp.MARK), 'w') as h:       # these pieces are right from the start: no map has to look through them
+        h.write('The pictures of this map are shown in full size (0 files were put right).\n')
+    return len(os.listdir(stream(world))) - before + 4
 
 
 def packs(g, world):
     """the main list of the ground: only the packs of our blocks are loaded"""
     name = lists.LEVEL + 'terrain_island_01.meta'
-    used = set(ground.BLOCKS) | {ground.ROADS}
+    used = set(ground.SIZES[SIZE][5]) | {ground.ROADS}
+    lend = ground.LEND.get(SIZE, ())                               # of these only the packs with the 3D files
     b = g.file('common.rpf', name)
     seen = set()
 
     def stays(m):
-        q = re.search(r'terrain/([ns]\d\d_[ew]\d\d_[ns]\d\d_[ew]\d\d)/', m[1].decode())
+        q = re.search(r'terrain/([ns]\d\d_[ew]\d\d_[ns]\d\d_[ew]\d\d)/([^/<]*)', m[1].decode())
         if q:
             seen.add(q[1])
-        return m[0] if not q or q[1] in used else b''
+        return m[0] if not q or q[1] in used or q[1] in lend and q[2].lower() in (q[1] + '.rpf', q[1] + '_lod.rpf') else b''
     b = lists.ITEM.sub(stays, b)
-    if not used <= seen:
+    if not used | set(lend) <= seen:
         raise game.other_form('the list of its ground')
     out.setting(world, name, b)
     return 0                                       # the canvas has this file already
 
 
 def open_sea(g, world):
-    """the sea in squares of 768 m over the whole ground and 4 km more all round. One small picture of each kind stays; for all other squares the pictures of the whole sea count, until land comes near"""
+    """the sea in squares of 768 m over the whole ground and 4 km more all round, each with a picture of its colour: beside the viewer the game shows nothing better for a square that has none. Of how deep it is and of its waves one picture each stays; for all other squares those of the whole sea count, until land comes near"""
     F, s, S = coast.Files(moulds(world)), coast.Sea(), stream(world)
     there = len(os.listdir(S))
     try:
@@ -140,9 +154,13 @@ def open_sea(g, world):
             n = N.pop()
             data = F.make('fog', s.colour([n])[n]) if name == 'waterfogatlas' else F.make('deep', [s.deep([n])[n][0]]) if name == 'watersystemheightmap' else F.make('beach', [coast.EMPTY])
             write(os.path.join(S, '%s-%d.ztd' % (name, n)), data)
+            own = {n}
             if name == 'waterfogatlas':
                 write(os.path.join(S, 'waterfogatlas-fallback.ztd'), data)
-            away += ['R %016x' % formats.long('%s-%d' % (name, k)) for k in N]
+                own = coast.FRAME
+                for k, d in s.colour(sorted(own - {n})).items():
+                    write(os.path.join(S, '%s-%d.ztd' % (name, k)), F.make('fog', d))
+            away += ['R %016x' % formats.long('%s-%d' % (name, k)) for k in N if k not in own]
     finally:
         s.close()
     add_settings(world, ['', '# Small pictures of the game\'s own sea that stay out'] + away)
@@ -175,13 +193,14 @@ def blank(g, world):
 
 
 def green(g, world):
-    """the leaves on the ground in green: one picture for VISE's plugin vise-textures (it belongs into mods\\textures)"""
-    leaves.make(g, os.path.join(os.path.dirname(world), 'textures', 'leaves.dgtex'))
+    """green meadows and leaves, golden sand: four pictures for VISE's plugin vise-textures (they belong into mods\\textures)"""
+    for n in leaves.PICTURES:
+        leaves.make(g, n, os.path.join(os.path.dirname(world), 'textures', n + '.dgtex'))
     try:
         leaves.contents(g, HOME)
     except (game.Trouble, OSError) as e:           # everything else works without it
-        print('The leaves will be brown: %s' % e, flush=True)
-    return 1
+        print('The ground will have the old colours: %s' % e, flush=True)
+    return len(leaves.PICTURES)
 
 
 def streets(g, world):
@@ -197,18 +216,27 @@ def streets(g, world):
         raise game.other_form(e)
 
 
+def little(g, world):
+    """everything that is not small yet: the pieces of the ground were made so"""
+    if LITTLE:
+        F = [os.path.join(d, f) for d, _, files in os.walk(os.path.dirname(world)) for f in files]
+        with ThreadPoolExecutor(8) as ex:
+            list(ex.map(small.shrink, [f for f in F if small.room(f) >= os.path.getsize(f)]))
+    return 0
+
+
 def ini(g, world):
     """what AtlasVI reads: every path counts from this file"""
     folder = os.path.dirname(world)
-    x, y, w, h = ground.AREA
+    x, y, w, h = ground.area(SIZE)
     text = ['; the ground every new map gets, made by make_ground.py out of your own game; AtlasVI reads this', 'world=world', r'tiles=lists\tiles.bin', r'twins=lists\far.bin', 'builder=' + os.path.join(os.path.relpath(BUILDER, folder), 'live_build.py'), 'scripts=scripts', 'textures=textures', 'roads=Road pieces',
             'floor=%d' % ground.FLAT, '; where the ground is (west, south, width, height, in metres) and where one arrives', 'area=%d %d %d %d' % (x, y, w, h), 'start=%d %d' % (x + w // 2, y + h // 2)]
     write(os.path.join(folder, 'ground.ini'), ('\r\n'.join(text) + '\r\n').encode('utf-8-sig'))
     return write(os.path.join(world, 'ground.txt'), ('ground=%d %d %d %d\nflat=%d\nversion=1\n' % (x, y, w, h, ground.FLAT)).encode()) + 1
 
 
-STEPS = [('settings, scripts and readme', make_canvas.own)] + sea.STEPS[3:] + heights.STEPS + pictures.STEPS + bigmap.STEPS + maplists.STEPS + lists.STEPS[:2] + [
-    ('the shapes everything is made in', shapes), ('the pieces of the ground', pieces), ('the list of the ground', packs), ('the sea', open_sea), ('where the sea pictures lie', frames), ('empty squares for the big map', blank), ('green leaves for the ground', green), ('blank pieces for roads', streets), ('the note for AtlasVI', ini)]
+STEPS = [('settings, scripts and readme', make_canvas.own)] + [('the water itself', lambda g, world: sea.water(g, world, EAST))] + heights.STEPS + pictures.STEPS + bigmap.STEPS + maplists.STEPS + lists.STEPS[:2] + [
+    ('the shapes everything is made in', shapes), ('the pieces of the ground', pieces), ('the list of the ground', packs), ('the sea', open_sea), ('where the sea pictures lie', frames), ('empty squares for the big map', blank), ('green leaves for the ground', green), ('blank pieces for roads', streets), ('the note for AtlasVI', ini)] + ([('less room on the disk', little)] if LITTLE else [])
 
 
 def drive(p):
@@ -233,25 +261,26 @@ def make(folder, paths, tell):
         raise game.Trouble('The ground must lie on the same drive as your maps (%s): maps share its files, so they cost almost no room.' % maps)
     up = os.path.dirname(folder)
     os.makedirs(up, exist_ok=True)
-    if shutil.disk_usage(up).free < NEEDS:
-        raise game.Trouble('There is not enough room on drive %s: %d GB are needed.' % (drive(folder).upper(), NEEDS // 1024 ** 3))
-    x, y, w, h = ground.AREA
+    x, y, w, h = ground.area(SIZE)
+    needs = NEEDS * w * h / (16384 * 12288) * (SMALL if LITTLE else 1)
+    if shutil.disk_usage(up).free < needs:
+        raise game.Trouble('There is not enough room on drive %s: %d GB are needed.' % (drive(folder).upper(), math.ceil(needs / 1024 ** 3)))
     z.area = z.border = [float(x), float(y), float(x + w), float(y + h)]
     z.move, z.middle = (x - MORE, y - MORE, x + w + MORE, y + h + MORE), (x + w / 2, y + h / 2)
-    z.zoom = ZOOM
+    z.zoom = min(ZOOM, round(360 / w, 4))              # the picture of the big map is 433 m / zoom wide
     work = folder + ' (work)'
     shutil.rmtree(work, ignore_errors=True)
     try:
-        g, world, made = game.Game(s, z, work), os.path.join(folder, 'world'), 0
-        for i, (name, step) in enumerate(STEPS, 1):
-            tell('step %d %d %s' % (i, len(STEPS), name[0].upper() + name[1:]))
+        g, world, made, all_steps = game.Game(s, z, work), os.path.join(folder, 'world'), 0, make_canvas.steps(STEPS)
+        for i, (name, step) in enumerate(all_steps, 1):
+            tell('step %d %d %s' % (i, len(all_steps), name[0].upper() + name[1:]))
             t = time.time()
             try:
                 n = step(g, world)
             except formats.Trouble as e:
                 raise game.Trouble(str(e))
             made += n
-            print('%2d of %d  %-44s %5d files  %4.1f s' % (i, len(STEPS), name, n, time.time() - t), flush=True)
+            print('%2d of %d  %-44s %5d files  %4.1f s' % (i, len(all_steps), name, n, time.time() - t), flush=True)
         there = sum(len(f) for _, _, f in os.walk(folder))
         if there != made:
             raise game.Trouble('%d files were made, but %d are in the folder.' % (made, there))
@@ -273,4 +302,9 @@ if __name__ == '__main__':
     import coast
     import formats
     import ground
+    import sharp
+    import small
+    if SIZE not in ground.SIZES:
+        print('There is no ground of the size %s. Choose one of these: %s' % (SIZE, ', '.join(ground.SIZES)))
+        sys.exit(1)
     sys.exit(make_canvas.main(make, __doc__))

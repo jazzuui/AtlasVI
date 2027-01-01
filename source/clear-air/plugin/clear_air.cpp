@@ -97,7 +97,7 @@ void VISE_CALL on_set(void*, vise_str_view_t, vise_str_view_t text)
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
 {
     if (!host || !info || host->abi_major != VISE_ABI_MAJOR || host->size < offsetof(vise_host_api_v1, unregister_hook) + sizeof(host->unregister_hook)) return VISE_ERR_ABI_MISMATCH;
-    static constexpr char n[] = "ClearAir", v[] = "1.7.3", a[] = "AtlasVI";
+    static constexpr char n[] = "ClearAir", v[] = "1.8.1", a[] = "AtlasVI";
     info->size = sizeof(*info); info->abi_major = VISE_ABI_MAJOR; info->abi_minor = 0;
     info->name = {n, sizeof n - 1}; info->version = {v, sizeof v - 1}; info->author = {a, sizeof a - 1};
     g_host = host;

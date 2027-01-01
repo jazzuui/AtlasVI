@@ -19,15 +19,18 @@ sys.path.insert(0, HERE)
 import coast
 import mapart
 import place
-from formats import number, short
+import plants
+import rock
+import sharp
+import tall
+from formats import Trouble, U, beside, number, short
 from ground import LEVELS, SOLID, WIDE
 from pieces import Maker, fast
 
 FIELD, BYTES = 64, 16384                                           # a field of the plan: 64 x 64 points
 PAINTS = ['golden sand', 'mossy sand', 'fresh grass', 'jungle leaves']
 EDGE = 64                                                          # so far round its block a piece may look
-HIGHEST = 505.0
-MOST = 65000                                                       # files the game takes, with a little room
+MOST = 59000                                                       # loose files a map can bring: the game counts to 65,535, and about 5,700 of them are its own. A little room is left
 
 
 def say(*a):
@@ -73,19 +76,27 @@ def _mouths(plan):
 
 def block(a):
     """all changed files of one block of 4 km: its pieces and its solid ground"""
-    (x, y, w, h), flat, files, solids, add, paint, moulds, out, mouths = a
+    (x, y, w, h), flat, files, solids, add, paint, moulds, out, mouths, stone = a
     x0, y0, w, h, d = x - EDGE, y - EDGE, w + 2 * EDGE + 1, h + 2 * EDGE + 1, fast()
     d.set_mouths((ctypes.c_double * (6 * len(mouths) or 1))(*[v for m in mouths for v in m]), len(mouths))      # the mouths of tunnels: the solid ground stays open there (mouths.hpp)
     H, W = (ctypes.c_float * (w * h))(), (ctypes.c_uint8 * (4 * w * h))()
     top = d.part_land(H, W, w, h, x0, y0, flat, len(add), mapart.whole([v for f in add for v in f]), b''.join(add.values()), len(paint), mapart.whole([v for f in paint for v in f]), b''.join(paint.values()))
-    if top > HIGHEST:
-        raise ValueError('your land is %.0f m high at one place, and more than %.0f m do not work' % (top, HIGHEST))
+    if top > tall.HIGHEST + .5:
+        raise ValueError('your land is %s m high at one place. More than %s m does not work' % (format(top, ',.0f'), format(tall.HIGHEST, ',.0f')))
     land, m = (ctypes.addressof(H), ctypes.addressof(W), w, h, x0, y0), Maker(moulds, flat)
-    for name, lone, inside in files:
-        with open(os.path.join(out, 'stream', name), 'wb') as q:
-            q.write(m.file([(n, m.body(n, LEVELS[k], px, py, WIDE[LEVELS[k]], WIDE[LEVELS[k]], land if changed else None)) for n, k, px, py, changed in inside], lone))
+    if stone:
+        m.rock = rock.Rock(stone, m, H, w, h, x0, y0)
     lines = []
+    for name, lone, inside in files:
+        made = [(n, m.body(n, LEVELS[k], px, py, WIDE[LEVELS[k]], WIDE[LEVELS[k]], land if changed else None)) for n, k, px, py, changed in inside]
+        for n, (s, _) in made:                                     # its box: from 0x30 on the lowest corner, from 0x40 on the highest one
+            if U('<f', s, 0x48)[0] > tall.USUAL:
+                lines.append('T %08x %.1f %.1f' % (short(n), U('<f', s, 0x38)[0], U('<f', s, 0x48)[0]))
+        with open(os.path.join(out, 'stream', name), 'wb') as q:
+            q.write(m.file(made, lone))
     if solids:
+        if stone:
+            m.rock.under(W, solids)                                # rock is rock under one's feet too
         t = os.path.join(out, 'boxes %d %d.txt' % (x, y))
         k = d.solids(H, W, w, h, x0, y0, '\n'.join('%d %d %s' % (px, py, n) for n, px, py in solids).encode(), os.path.join(moulds, 'solid.bin'), os.path.join(out, 'stream'), t)
         if k != len(solids):
@@ -110,8 +121,11 @@ def build(folder, world, out, log):
             shutil.copyfile(os.path.join(folder, f), os.path.join(out, 'built', f))
     plan, add, paint, moved, painted = read(os.path.join(out, 'built'), G['area'])
     say('Read %d moved points and %d painted ones' % (moved, painted))
-    fields = set(add) | set(paint)
-    mouths = _mouths(plan)
+    mouths, stone = _mouths(plan), rock.read(os.path.join(out, 'built'), plan)
+    if stone and not rock.is_ready(world):
+        say('The rock is saved, but not shown: this map is not ready for it yet')
+        stone = None
+    fields = set(add) | set(paint) | set(stone[2] if stone else ())
 
     def touched(x, y, w, more):
         """does a stroke reach into this square, or `more` metres beside it?"""
@@ -139,24 +153,39 @@ def build(folder, world, out, log):
         if files[k] or solids[k]:
             def mine(D):
                 return {f: v for f, v in D.items() if x - 128 <= FIELD * f[0] < x + w + 128 and y - 128 <= FIELD * f[1] < y + h + 128}
-            A.append(((x, y, w, h), G['flat'], files[k], solids[k], mine(add), mine(paint), moulds, out, mouths))
-    M = mapart.jobs(add, paint, plan, os.path.join(out, 'stream'), G['flat'], moulds, stream)
+            A.append(((x, y, w, h), G['flat'], files[k], solids[k], mine(add), mine(paint), moulds, out, mouths, stone and (*stone[:2], mine(stone[2]))))
+    stream_out = os.path.join(out, 'stream')
+    M = mapart.jobs(add, paint, plan, stream_out, G['flat'], moulds, stream)
+    had = {number(f) for f in place.lines(os.path.join(world, 'before-edits', 'new-files.txt')) if f.endswith('.zmap')}
+    green, planted = [], 0
+    if (plan.get('plants') or {}).get('kinds') and not plants.is_ready(world):
+        say('The plants are saved, but not planted: this map is not ready for them yet')
+    else:
+        green, planted = plants.build(plan, os.path.join(out, 'built'), G['area'], moulds, had, out)
+    if planted:
+        say('Planting %d plants' % planted)
+    if plan.get('skins'):
+        import arches
+        many = arches.painted(os.path.join(out, 'built'), plan, stream_out, moulds)
+        if many:
+            say('Painting %d arch%s' % (many, '' if many == 1 else 'es'))
     if A:
         say('Shaping %d pieces of ground and %d views from afar' % (near, sum(map(len, files))))
         say('Making the ground solid (%d squares)' % sum(map(len, solids)))
     if M:
         say('Drawing your islands on the map')
     t = time.time()
-    with ProcessPoolExecutor(max(1, min(12, os.cpu_count() or 4, len(A) + len(M) + 1))) as ex:
+    with ProcessPoolExecutor(max(1, min(12, os.cpu_count() or 4, len(A) + len(M) + 1)), initializer=beside) as ex:
         sea = ex.submit(coast.paint, plan, add, world, out, moulds)
         land, squares = [ex.submit(block, a) for a in A], [ex.submit(mapart.square, a) for a in M]
         lines = [q for r in land for q in r.result()]
+        high, lines = tall.boxes(q for q in lines if q[:2] == 'T '), [q for q in lines if q[:2] != 'T ']
         drawn = sum(len(r.result()) for r in squares)
         if sea.result():
             say('The sea has its shallows, calm water and waves')
     log.write('%d files of ground, %d solid squares, %d files of the map, %d of the sea, %.1f s\n' % (sum(map(len, files)), len(lines), drawn, sea.result(), time.time() - t))
-    place.write(os.path.join(out, 'lines.txt'), ''.join(q + '\n' for q in lines))
-    return lists
+    place.write(os.path.join(out, 'lines.txt'), ''.join(q + '\n' for q in lines + green))
+    return lists, high
 
 
 def numbers(f):
@@ -188,6 +217,7 @@ def take_over(world, out, all_, lists, log):
     S = place.known_lists(world, lists)
     if not new:
         return 0
+    shutil.rmtree(os.path.join(out, 'stream'), ignore_errors=True)  # somebody built into the same folder before: those were only second names
     os.makedirs(os.path.join(out, 'stream'))
     lines, holders = [], set()
     for f in new:
@@ -201,12 +231,47 @@ def take_over(world, out, all_, lists, log):
     lines += ['S %s %08x' % (n, short('hash_' + n)) for n in sorted(holders)]
     solid = {f[5:21] for f in new if f.endswith('.zbn')}
     lines += [q for q in moved if q.split()[1] in solid]
+    ours = {f[5:21] for f in new if f.endswith('.zmap')}
+    lines += [q for q in boxes_of(world, keys) if q.split()[1] in ours]
     place.write(os.path.join(out, 'lines.txt'), '\n'.join(lines) + '\n')
     log.write('%d files changed, %d lists, %d boxes\n' % (len(new), len(holders), len(moved)))
     return len(new)
 
 
+def boxes_of(world, keys):
+    """the boxes of our lists of plants: the running game may never have heard of them"""
+    return [q for k, q in place.boxes(world, {k for k in keys if k[0] == 'P'}).items()]
+
+
 def main(a):
+    if len(a) == 3 and a[0] == '--ready':                          # AtlasVI asks this before a map starts
+        good = plants.ready(os.path.abspath(a[1]), os.path.abspath(a[2]))
+        print('ready' if good else 'not')
+        return 0
+    if len(a) == 4 and a[0] == '--bridges':                        # and this: the Library's stone bridges, once for a folder "Road pieces"
+        import bridges
+        pieces, world, kit = map(os.path.abspath, a[1:])
+        print('ready' if bridges.ready(pieces, os.path.join(world, 'ground'), kit) else 'not')
+        return 0
+    if len(a) in (6, 7) and a[0] == '--arches':                    # and this: the Library's arches of rock, once for each kind of rock its maps use. A seventh word: this kind, too (the editor, when somebody wants an arch in another rock)
+        import arches
+        to, pieces, world, kit, plan = map(os.path.abspath, a[1:6])
+        kinds = {*arches.wanted(plan), *arches.made(to), *(rock.KINDS.index(k) for k in a[6:])}
+        print('ready' if arches.ready(to, pieces, os.path.join(world, 'ground'), kit, sorted(kinds) if a[6:] else arches.wanted(plan)) else 'not')
+        return 0
+    if len(a) > 1 and a[0] == '--rock':                            # and this: may these maps show rock? (the first one is the map that starts)
+        good = []
+        for w in map(os.path.abspath, a[1:]):
+            sharp.ready(w)                                         # once for every map: pictures of the ground in full size
+            coast.fill(w)                                          # lakes that were saved while the running game held the file of its water
+            tall.ready(w)                                          # land higher than the lists of the map allow for
+            try:
+                good.append(rock.ready(w))
+            except Exception:                                      # another map that is in use or broken does not stop the one that starts
+                if not good:
+                    raise
+        print('ready' if good[0] else 'not')
+        return 0
     if len(a) != 3:
         print(__doc__)
         return 1
@@ -230,13 +295,19 @@ def main(a):
         step = 'It could not be built: '
         try:
             say('Reading your changes')
-            lists = build(folder, world, all_, log)
+            lists, high = build(folder, world, all_, log)
             step = 'It could not be put into the map, please build again: '
             n = take_over(world, out, all_, lists, log)
+            tall.note(world, high)                                 # the lists get boxes that fit before the next start
+            if coast.widen(world):
+                log.write('the water lies as far east as its pictures from the next start on\n')
+            k = coast.fill(world)
+            if k:
+                log.write('%d pieces of the lakes are new in the file of the water\n' % k if k > 0 else 'the file of the water is in use: the lakes go into it before the next start\n')
         except Exception as e:
             log.write(traceback.format_exc())
             say(step + (str(e) or type(e).__name__))
-            return 1
+            return 2 if step.startswith('It could not be built') and type(e) in (ValueError, Trouble) and str(e) else 1       # 2: a reason in plain words. It would not work the second time either, so the editor shows it at once
         finally:
             shutil.rmtree(all_, ignore_errors=True)                # what is used of it has a name in the world now
         log.write('%.1f s\n' % (time.time() - t0))

@@ -16,8 +16,8 @@ std::vector<Cross> crossings(const std::vector<Bend>& p, int self, int from, int
 {
     std::vector<Cross> o; const std::vector<Dot> d = dots(p, 3); if (d.size() < 2) return o; Span me; for (const Dot& e : d) me.add(e.at[0], e.at[1]);
     for (const Way& w : g_roads.ways) {
-        if (w.id == self) continue; Span q; for (const Bend& b : w.p) { q.add(b.at[0], b.at[1]); q.add(b.at[0] + b.in[0], b.at[1] + b.in[1]); q.add(b.at[0] + b.out[0], b.at[1] + b.out[1]); } if (!me.meets(q)) continue;
-        const auto shared = [&](const float* a) { for (const int n : {w.from, w.to}) if (n && (n == from || n == to)) if (const Node* m = node(n); m && flat(m->at, a) < (m->ring ? m->radius + 8 : 14.f)) return true; return false; };
+        if (w.id == self || !of_it(w)) continue; Span q; for (const Bend& b : w.p) { q.add(b.at[0], b.at[1]); q.add(b.at[0] + b.in[0], b.at[1] + b.in[1]); q.add(b.at[0] + b.out[0], b.at[1] + b.out[1]); } if (!me.meets(q)) continue;
+        const auto shared = [&](const float* a) { for (const int n : {w.from, w.to}) if (n && (n == from || n == to)) if (const Node* m = node(n); m && flat(m->at, a) < (m->ring ? m->radius + 8 : std::max(14.f, m->turn + 8))) return true; return false; };
         const std::vector<Dot> e = dots(w.p, 3); for (size_t i = 0; i + 1 < d.size(); ++i) for (size_t j = 0; j + 1 < e.size(); ++j) { float u, v;
             if (std::fabs(d[i].at[0] - e[j].at[0]) > 8 || std::fabs(d[i].at[1] - e[j].at[1]) > 8 || !pieces_cross(d[i].at, d[i + 1].at, e[j].at, e[j + 1].at, .2f, &u, &v)) continue;
             Cross c; c.way = w.id; float there[3]; place(d, i, u, c.at, &c.s, &c.seg, &c.t); place(e, j, v, there, &c.s2, &c.seg2, &c.t2); if (std::fabs(there[2] - c.at[2]) < kLevel && !shared(c.at)) o.push_back(c); }
@@ -33,7 +33,7 @@ std::vector<Cross> crossings(const std::vector<Bend>& p, int self, int from, int
 }
 void meet(int gone, int keep) // two points become one; the roads of the first now end on the second
 {
-    if (gone == keep) return; Node* const k = node(keep); const Node* const g = node(gone); if (!k || !g) return; if (k->old < 0) k->old = g->old;
+    if (gone == keep) return; Node* const k = node(keep); const Node* const g = node(gone); if (!k || !g) return; if (k->old < 0) k->old = g->old; if (!k->ring) k->turn = std::max(k->turn, g->ring ? 0.f : g->turn);
     for (Way& w : g_roads.ways) { if (w.from == gone) { w.from = keep; if (k->ring) onto_ring(*k, w.p[1].at, w.p.front().at); else std::memcpy(w.p.front().at, k->at, 12); } if (w.to == gone) { w.to = keep; if (k->ring) onto_ring(*k, w.p[w.p.size() - 2].at, w.p.back().at); else std::memcpy(w.p.back().at, k->at, 12); } }
     std::erase_if(g_roads.nodes, [&](const Node& n) { return n.id == gone; }); std::erase_if(g_roads.ways, [](const Way& w) { return w.from == w.to && long_(w) < 30; });
 }
@@ -61,7 +61,7 @@ float node_half(int id) { float h = 0; for (const Way& w : g_roads.ways) if (w.f
 float apart(float a, float b) { return std::max(12.f, a + b + 4); } // a, b: half as wide as the two roads
 int crowded(const float* at_, float half, int without = 0) // the nearest point that is too close to a new one here, at the same height; 0 = there is room
 {
-    int o = 0; float best = 9e9f; for (const Node& n : g_roads.nodes) { if (n.id == without || n.ring || std::fabs(n.at[2] - at_[2]) >= kLevel) continue; const float d = flat(n.at, at_); if (d < best && d < apart(half, node_half(n.id))) { best = d; o = n.id; } } return o;
+    int o = 0; float best = 9e9f; for (const Node& n : g_roads.nodes) { if (n.id == without || n.ring || std::fabs(n.at[2] - at_[2]) >= kLevel) continue; const float d = flat(n.at, at_); if (d < best && d < (g_only == 2 ? std::max(4.f, half + node_half(n.id) + 1.5f) : apart(half, node_half(n.id))) && of_it(n)) { best = d; o = n.id; } } return o;
 }
 const Way* short_link(int a, int b) { for (const Way& w : g_roads.ways) if (((w.from == a && w.to == b) || (w.from == b && w.to == a)) && long_(w) < 40) return &w; return nullptr; }
 int merge_close(const std::vector<int>& ids) // two junctions of these roads with only a stump of road between them are one junction
@@ -79,8 +79,8 @@ int join_roads(std::vector<int>& ids, bool olds)
     for (int round = 0; round < 80; ++round) {
         bool again = false; std::erase_if(ids, [](int id) { return !way(id); });
         for (size_t i = 0; i < ids.size() && !again; ++i) {
-            const int id = ids[i]; if (cross_ring(id, ids) || cross_self(id, ids)) { ++made; again = true; break; }
-            const Way* w = way(id); if (!w) continue; const std::vector<Cross> c = crossings(w->p, id, w->from, w->to, olds); if (c.empty()) continue; const Cross x = c.front(); again = true; ++made;
+            const int id = ids[i]; const Only only_(way(id)->look); if ((!way(id)->look.foot && cross_ring(id, ids)) || cross_self(id, ids)) { ++made; again = true; break; }
+            const Way* w = way(id); if (!w) continue; const std::vector<Cross> c = crossings(w->p, id, w->from, w->to, olds && !w->look.foot); if (c.empty()) continue; const Cross x = c.front(); again = true; ++made;
             int keep = 0; float half = 9; if (x.way) { // on the other road: its end if that is close, else it is cut here
                 const Way& q = *way(x.way); half = q.look.width() / 2; const Node *a = node(q.from), *b = node(q.to); const float rest = long_(q) - x.s2, near_ = std::max(8.f, apart(half, w->look.width() / 2)); const auto real = [&](const Node* e, float l) { return e && !e->ring && (l < 8 || (l < near_ && arms(e->id) > 1)); };
                 if (real(a, x.s2)) keep = a->id; else if (real(b, rest)) keep = b->id; else { const size_t n = g_roads.ways.size(); keep = split(x.way, x.seg2, x.t2); if (g_roads.ways.size() > n && std::find(ids.begin(), ids.end(), x.way) != ids.end()) ids.push_back(g_roads.ways.back().id); } }
@@ -93,6 +93,16 @@ int join_roads(std::vector<int>& ids, bool olds)
         if (!again) break;
     }
     std::erase_if(ids, [](int id) { return !way(id); }); merge_close(ids); std::erase_if(ids, [](int id) { return !way(id); }); tidy(); return made;
+}
+int laid_over(std::vector<int>& ids) // an old road that lies wholly under the one just drawn makes room for it: two on top of each other were cut to pieces until nothing was left. Where other roads leave the old one, they meet the new one. How many went?
+{
+    const auto on_it = [](const std::vector<Dot>& line_, const float* a, float room, Dot* at_ = nullptr) { float best = 9e9f; for (const Dot& d : line_) if (const float l = flat(d.at, a); l < best && std::fabs(d.at[2] - a[2]) < kLevel) { best = l; if (at_) *at_ = d; } return best < room; }; const auto room_ = [](const Way& a, const Way& b) { return std::max(2.f, .8f * std::min(a.look.width(), b.look.width()) / 2); };
+    if (ids.size() != 1 || !way(ids[0])) return 0; std::vector<int> old_; { const Way& w = *way(ids[0]); const std::vector<Dot> its = dots(w.p, 1.5f); float x0 = 9e9f, y0 = 9e9f, x1 = -9e9f, y1 = -9e9f; for (const Dot& d : dots(w.p, 6)) x0 = std::min(x0, d.at[0]), y0 = std::min(y0, d.at[1]), x1 = std::max(x1, d.at[0]), y1 = std::max(y1, d.at[1]);
+        for (const Way& q : g_roads.ways) { if (q.id == w.id || q.look.foot != w.look.foot || q.from == q.to) continue; const float r = room_(w, q) + 4; if (std::any_of(q.p.begin(), q.p.end(), [&](const Bend& b) { return b.at[0] < x0 - r || b.at[1] < y0 - r || b.at[0] > x1 + r || b.at[1] > y1 + r; })) continue; const std::vector<Dot> d = dots(q.p, 3); if (d.back().s > 4 && std::all_of(d.begin(), d.end(), [&](const Dot& e) { return on_it(its, e.at, room_(w, q)); })) old_.push_back(q.id); } }
+    if (old_.empty()) return 0; const auto gone = [&](int id) { return std::find(old_.begin(), old_.end(), id) != old_.end(); };
+    for (int round = 0; round < 60; ++round) { bool again = false; for (const Node& n : g_roads.nodes) { if (n.ring || again) continue; bool under = false, other_ = n.turn > 0 || n.old >= 0; for (const Way& q : g_roads.ways) if (q.from == n.id || q.to == n.id) (gone(q.id) ? under : other_) = true; if (!under || !other_ || std::any_of(ids.begin(), ids.end(), [&](int id) { return way(id)->from == n.id || way(id)->to == n.id; })) continue; // other roads meet the old one here
+            for (const int id : ids) { const Way& w = *way(id); Dot d; if (!on_it(dots(w.p, 1.5f), n.at, 9e9f, &d) || d.s < 4 || long_(w) - d.s < 4) continue; const int keep = n.id; const size_t k = g_roads.ways.size(); const int mine = split(id, d.seg, d.t); if (!mine) break; if (g_roads.ways.size() > k) ids.push_back(g_roads.ways.back().id); meet(mine, keep); for (const int i : ids) if (Way* const z = way(i); z && (z->from == keep || z->to == keep)) settle(*z); again = true; break; } if (again) break; } if (!again) break; }
+    for (const int id : old_) if (const Way* const q = way(id)) for (const int r : q->replaces) if (Way* const w = way(ids[0]); w && std::find(w->replaces.begin(), w->replaces.end(), r) == w->replaces.end()) w->replaces.push_back(r); std::erase_if(g_roads.ways, [&](const Way& q) { return gone(q.id); }); tidy(); return static_cast<int>(old_.size());
 }
 Near near_old(float x, float y, float reach) // the island's own roads
 {

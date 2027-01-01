@@ -1,0 +1,162 @@
+; The brushes that come with the page Plants. Your own ones are kept beside the editor, so a change here only counts for somebody who has none yet.
+
+[Palm beach]
+size=30 density=0.60 soft=0.60 variation=0.60 steep=0
+0xB25DAC2AC6DA64DB 4  Palms, 18.1 m high
+0xDA0A6D9916051007 4  Palms, 15.8 m high
+0x8D2CA5838F10D697 4  Palms, 13.7 m high
+0x11DBE0DE11AF60FE 3  Palms, 10.5 m high
+0x4C1B98894F1BC8D9 3  Palms, 9.0 m high
+0x28D7DB95F93DA1E7 3  Bushes, 1.0 m high
+0x2DF11BAC84333BB2 3  Bushes, 0.8 m high
+0x013FCA53EE2315A4 3  Bushes, 0.3 m high
+
+[Jungle]
+size=40 density=1.20 soft=0.50 variation=0.70 steep=0
+0x78CB6CC7AF32F728 2  Other trees, 12.6 m high
+0x46B589C79FE73B17 3  Other trees, 10.1 m high
+0x3E8FAAC330738E9A 4  Palms, 12.2 m high
+0x180D045C67D3186B 3  Palms, 14.7 m high
+0xB7DE724B7557FE1D 4  Palms, 8.9 m high
+0x37E25BDA699D69AC 3  Garden plants, 6.9 m high
+0xDB85D43FE2F96B13 6  Ferns, 1.0 m high
+0xEAA4CBC853BFB107 5  Ferns, 1.5 m high
+0x3BE4240CDC3AF1D7 5  Bushes, 1.7 m high
+0x013B31BD2C45B947 4  Bushes, 2.7 m high
+0xFF8CF5167974FC2C 3  Garden plants, 2.4 m high
+0x7AFDD6D20F5BCA9B 5  Ferns, 1.5 m high
+
+[Rainforest]
+size=40 density=1.00 soft=0.50 variation=0.60 steep=0
+0xB43087C19F10CB11 2  Other trees, 25.0 m high
+0x78CB6CC7AF32F728 4  Other trees, 12.6 m high
+0xEB54F78464CFB550 8  Other trees, 18.8 m high
+0xC7CE33F0F108D4A7 8  Other trees, 17.1 m high
+0x66D12676A63F252F 8  Oaks, 18.1 m high
+0x4DCA9A1CD1CCCB8E 6  Oaks, 17.7 m high
+0xB35FFFF7BB9B6148 7  Other trees, 14.4 m high
+0xEE29ED2233188518 7  Other trees, 12.4 m high
+0x6B7CD23B8CEB9A2C 5  City trees, 10.8 m high
+0x1B272AF885B53E86 6  Fruit trees, 8.9 m high
+0x412E3AD2D955A7CB 4  Fruit trees, 7.9 m high
+0x8A81FAC1A69958CB 4  Palms, 15.9 m high
+0x180D045C67D3186B 5  Palms, 14.7 m high
+0x3E8FAAC330738E9A 4  Palms, 12.2 m high
+0xDA0A6D9916051007 4  Palms, 15.8 m high
+0x11DBE0DE11AF60FE 4  Palms, 10.5 m high
+0xB7DE724B7557FE1D 4  Palms, 8.9 m high
+0xA33908C4FEEF3385 3  Palms, 9.9 m high
+0x103BECD25BD9EAC0 2  Palms, 10.7 m high
+0xDB85D43FE2F96B13 8  Ferns, 1.0 m high
+0xEAA4CBC853BFB107 5  Ferns, 1.5 m high
+0xDD87B3CCD6C238B1 5  Garden plants, 2.4 m high
+0xB532A43ABDDC93D2 4  Garden plants, 1.0 m high
+0x3BE4240CDC3AF1D7 5  Bushes, 1.7 m high
+
+[Sabal grove]
+size=30 density=0.80 soft=0.60 variation=0.60 steep=0
+0xDA719160A15D684F 4  Palms, 9.1 m high
+0x3E8FAAC330738E9A 4  Palms, 12.2 m high
+0x6D9D3D9A6FCD1422 3  Palms, 6.7 m high
+0x33CD5090C47B3C3A 3  Palms, 8.1 m high
+0x627D7237B3E56CD0 2  Bushes, 4.3 m high
+0x3FA58923D67AA866 6  Grass, 1.5 m high
+0xDF403E750204C4DE 3  Bushes, 1.4 m high
+
+[Pine forest]
+size=40 density=1.00 soft=0.50 variation=0.60 steep=0
+0x59B1939BAB9BC399 4  Pines and firs, 21.7 m high
+0x489D8F90C8BE73CD 4  Pines and firs, 20.3 m high
+0xE17AB2E2A0D7E1B0 3  Pines and firs, 8.0 m high
+0x232156803A77DD66 3  Pines and firs, 10.0 m high
+0xE285E33F81DC6140 2  Pines and firs, 3.4 m high
+0x60293F559F776203 4  Bushes, 1.7 m high
+0x3FA58923D67AA866 6  Grass, 1.5 m high
+0xB5E27C76B74980E8 4  Ferns, 0.4 m high
+
+[Oak wood]
+size=45 density=0.90 soft=0.50 variation=0.50 steep=0
+0x4DCA9A1CD1CCCB8E 3  Oaks, 17.7 m high
+0xAB030A6A6F9C4691 3  Oaks, 19.4 m high
+0x28B45DE2CA0E119D 3  Oaks, 11.8 m high
+0xE6E96F601A763E94 3  Oaks, 7.3 m high
+0xB9FFC55709FFB91A 2  Other trees, 5.9 m high
+0xDF403E750204C4DE 4  Bushes, 1.4 m high
+0xDB85D43FE2F96B13 5  Ferns, 1.0 m high
+0xFD005517E67CD9B9 4  Grass, 1.4 m high
+
+[Swamp]
+size=40 density=0.90 soft=0.50 variation=0.60 steep=0
+0xB64755F7B42D770E 3  Cypresses, 21.1 m high
+0x987C5E2F247A0691 4  Cypresses, 15.8 m high
+0x9B7EEDAF3E612056 4  Cypresses, 15.2 m high
+0xE7C11C84D6929620 3  Cypresses, 8.8 m high
+0xE7A0529C14EFE7AE 4  Cypresses, 1.6 m high
+
+[Mangroves]
+size=30 density=1.00 soft=0.50 variation=0.60 steep=0
+0xBA6F19591F242897 4  Mangroves, 5.4 m high
+0xA9A9E45429DA0427 4  Mangroves, 4.0 m high
+0x0A142C919C83A9C6 4  Mangroves, 2.4 m high
+0x3CB5247ECB0777E8 3  Mangroves, 6.6 m high
+0xF28D605EE6811F69 2  Mangroves, 8.6 m high
+
+[City trees]
+size=15 density=0.50 soft=0.40 variation=0.30 steep=0
+0xFE9EED6A39FD7AF0 2  City trees, 7.3 m high
+0x7E83363365E2178F 2  City trees, 6.7 m high
+0x3765529CA5B1683A 2  City trees, 7.7 m high
+0x180D045C67D3186B 2  Palms, 14.7 m high
+0xE7A4AFBC5F516E18 2  City trees, 3.7 m high
+
+[Royal palms]
+size=15 density=0.50 soft=0.30 variation=0.20 steep=0
+0x3C99A41F063C4D44 3  Palms, 20.0 m high
+0xB25DC0E0F5265F97 3  Palms, 25.4 m high
+0x180D045C67D3186B 2  Palms, 14.7 m high
+
+[Bushes]
+size=20 density=0.90 soft=0.60 variation=0.70 steep=0
+0xDF403E750204C4DE 3  Bushes, 1.4 m high
+0xD5F8D1876DD325FB 3  Bushes, 2.0 m high
+0x3BE4240CDC3AF1D7 3  Bushes, 1.7 m high
+0x627D7237B3E56CD0 2  Bushes, 4.3 m high
+0xC0F2CB96F755D332 3  Bushes, 1.2 m high
+0x2DF11BAC84333BB2 3  Bushes, 0.8 m high
+
+[Garden]
+size=12 density=0.80 soft=0.50 variation=0.40 steep=0
+0x555D2B9BA50BAA4C 3  Garden plants, 2.9 m high
+0xA4D562BE26FBB466 3  Garden plants, 2.9 m high
+0x8F042AC7E7ADB56D 3  Garden plants, 2.9 m high
+0xFE037C10C9D04247 4  Garden plants, 0.6 m high
+0x050BB33023B33C69 3  Garden plants, 0.8 m high
+0x8FEE31FDE828B5E7 3  Garden plants, 0.8 m high
+0xFF8CF5167974FC2C 3  Garden plants, 2.4 m high
+0x1F245AB3193068B6 2  Garden plants, 0.9 m high
+0xF49A5BF0FB383855 2  Bushes, 1.6 m high
+
+[Flower meadow]
+size=20 density=0.80 soft=0.70 variation=0.60 steep=0
+0x177CE2E48E779C58 4  Flowers, 1.0 m high
+0xFA47AA733982956B 4  Flowers, 0.8 m high
+0x1EA9A4B460ED6D75 2  Flowers, 1.3 m high
+0x48325721C76A617C 3  Flowers, 1.5 m high
+0x3F5FAC728176580F 2  Flowers, 1.2 m high
+0x7B353D7B208D714B 2  Bushes, 1.0 m high
+0x7C86DB06AD8E0E26 5  Grass, 0.9 m high
+
+[Tall grass]
+size=25 density=0.70 soft=0.70 variation=0.60 steep=0
+0xFD005517E67CD9B9 5  Grass, 1.4 m high
+0x68DBB6E3DB623FE4 4  Grass, 1.9 m high
+0x3FA58923D67AA866 4  Grass, 1.5 m high
+0x22F3BAE7F789C1F3 2  Grass, 1.3 m high
+
+[Sawgrass]
+size=30 density=0.80 soft=0.60 variation=0.60 steep=0
+0x878F1FC631933A33 4  Grass, 1.7 m high
+0x48401F07E060D573 4  Grass, 1.5 m high
+0x954B79F7605AFC05 3  Grass, 1.3 m high
+0xE50FF7997EA1DF8D 2  Grass, 2.1 m high
+0x423055BEFA976210 2  Bushes, 1.5 m high

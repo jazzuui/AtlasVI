@@ -42,24 +42,26 @@ All of them with game build 1.0.2.1, on one PC with an NVIDIA RTX 4090. The long
 
 | Page | What you can do there |
 | --- | --- |
-| **Terrain** | Raise, lower, smooth, flatten, slope and roughen the land, or grow a new island out of the sea. Hold Alt and click to take a height, then flatten other places to it. |
-| **Paint** | Paint golden sand, mossy sand, fresh grass or jungle leaves on the ground, with more or less variation, or take your paint away again. |
-| **Sea** | Paint the color of the waves, from turquoise to rose, waves of your own and calm water, all with a brush. An overlay shows where you painted. |
-| **Roads** | Draw paths, streets, highways, one-way roads and ramps in six surfaces, straight, as a bend or as a long curve, on the ground or as bridges, with roundabouts. Roads that meet become a junction. Lower a road into a hill and it becomes a tunnel, square or round, 7 to 12 m high, with sidewalks if you want them. Pick roads with the hand tool, bend them, raise them, upgrade them or a part of them, or take them away. Every tool remembers its own settings. |
-| **Library** | Place about 15,600 things from the game in 12 groups, one by one or in a row along a road. 118 of them are whole houses, 25 with furnished rooms to walk into. Each thing has a small picture and a name you can search for. Pick several at once and move, turn or raise them. |
+| **Terrain** | Raise, lower, smooth, flatten, slope and roughen the land, grow a new island out of the sea, or put down a whole mountain with one click: sharp peak, long ridge, broad mountain or volcano, sized in every direction. Land can be up to 4,500 m high. Steep sides turn into rock by themselves; you choose how steep, and which rock. Hold Alt and click to take a height, then flatten other places to it. |
+| **Paint** | Paint golden sand, mossy sand, fresh grass, jungle leaves or one of six kinds of rock on the ground, with more or less variation, or take your paint away again. |
+| **Plants** | Paint trees, bushes and flowers with a brush: 15 are ready, and you can put together your own. **Grow forests** fills everything you painted with jungle leaves with trees. A map takes up to 1,000,000 plants. |
+| **Water** | Fill a hollow with water or dig a lake, also high up in the hills, and swim and dive in it. Paint the color of the waves, from turquoise to rose, waves of your own and calm water, all with a brush. An overlay shows where you painted. |
+| **Roads** | Draw paths, streets, highways, one-way roads and ramps in seven surfaces (asphalt, worn asphalt, concrete, brick, cobblestone, gravel and dirt), straight, as a bend or as a long curve, on the ground, as bridges or through hills as tunnels, with roundabouts, turning circles and sidewalks. Two roads that meet run into each other in a smooth curve, more of them become a crossing. Raise or lower a picked road and the land comes along. Lowered into a hill it becomes a tunnel, square or round, 7 to 12 m high, with sidewalks if you want them. Bridges stand on square, rounded or round pillars, and you choose how big they are and how far apart. Pick roads with the hand tool, bend them, raise them, upgrade them or a part of them, or take them away. Every tool remembers its own settings. |
+| **Library** | Place about 18,000 things from the game in 13 groups, one by one or in a row along a road. 118 of them are whole houses, 25 with furnished rooms to walk into, and 209 are big buildings such as skyscrapers, hospitals and churches. Three stone footbridges and 23 rock arches to drive through are our own. Each thing has a real photo and a name you can search for. The **Catalog** shows every building of the game, about 10,000 more: tick the ones you like, press **Get**, and AtlasVI takes them out of your own copy of the game. Pick several things at once and move, turn or raise them. |
 | **Theme** | Pick the light and colors of your map, from Tropical to Winter Wonderland, or mix your own. |
 | **Player** | Your character: who you are, noclip, invincible, invisible, run speed, no police, nobody notices you and more. |
 | **Settings** | Size and colors of the menus (Lagoon, Sunset or Neon night), where the menus stand and how see-through they are, kilometers or miles, camera sensitivity, time of day, map border, fog on the big map, phone popups, idle view and keybinds. Click the left edge of a setting, or press the mouse wheel on it, to put it under **Favorites**, where you can drag them into your own order. |
 
-The houses, pictures and names come out of the game, so they are not in the download. The launcher makes them on your own PC, out of your own copy: that is the button **Fill the Library**.
+The houses and names come out of the game, so they are not in the download. The launcher makes them on your own PC, out of your own copy: that is the button **Fill the Library**. The photos are ours, taken in the game, and come with the download: that is why it is about 290 MB.
 
-We have not looked at each of the Library's 15,600 things yet, so some may look odd when they stand alone.
+We have not looked at each of the Library's 18,000 things yet, so some may look odd when they stand alone.
 
 | | |
 | --- | --- |
 | ![A sandy beach with small waves and a grassy hill](pictures/beach.jpg) | ![An island in the shape of a horseshoe with a pink spot in its lagoon](pictures/lagoon.jpg) |
+| ![A highway goes into a cliff at dusk. The lamps of its tunnel light the road](pictures/tunnel.jpg) | ![A road by the sea runs through an arch of rock](pictures/arch.jpg) |
 
-![The editor with a new island: beach, grass and jungle leaves, with its tools at the bottom](pictures/editor.jpg)
+![The editor on a volcano island: a highway goes into a lit tunnel, the road tools are at the bottom](pictures/editor.jpg)
 
 These pictures show our own test maps in the game. The maps themselves are not in here.
 
@@ -68,11 +70,11 @@ These pictures show our own test maps in the game. The maps themselves are not i
 AtlasVI has a launcher of its own. You make your maps there and open them:
 
 - **Maps** shows all your maps, each with a picture drawn from its own land. Pick one and press **Open**. Right-click a map to sort the list, show its folder or delete it (it goes to the Recycle Bin).
-- **New map** asks for a name and how big your map should be.
+- **New map** asks for a name and how big your map should be. Start with the open sea or with an island: eight kinds, from Tropical to Fjords, made anew for you each time. It can be 1 to 16 km long. You see it on a little map first, **Roll again** shows another one, and two arrows bring back the ones before. Every island has a few rock arches of its own.
 - **Settings** has the places of the game, your port, its saves, your maps and OpenRage. The launcher finds the first three by itself when it can. You can also pick the colors (Lagoon, Sunset or Neon night) and kilometers or miles there. Both count for the editor in the game too, and the logo and the icon of the launcher change with the colors. For the icon the launcher swaps its own file for the same one with other icon pictures in it; the old file lies in the folder `door` until the next start.
 - **Keybinds** has the editor's keys. Click one and press the new one.
 
-![Four pages of the launcher. Maps: a list of maps, a picture of the chosen island and the button Open. New map: a name, width and height, and a frame on the open sea that shows the size. Settings: the places of the game, the port, its saves, the maps folder and OpenRage. Keybinds: every key of the editor with a button to change it](pictures/launcher.jpg)
+![Four pages of the launcher. Maps: a list of maps, a picture of the chosen island and the button Open. New map: a volcano island seen from above, eight kinds of islands to choose from, its size and a name. Settings: the places of the game, the port, its saves, the maps folder and OpenRage. Keybinds: every key of the editor with a button to change it](pictures/launcher.jpg)
 
 The maps and folders in the picture are made up, they are only examples.
 
@@ -83,10 +85,10 @@ You need:
 - your own legal copy of the game, build 1.0.2.1
 - a port with the game running in it: [Vodka Continued 1.1.3](https://codefloe.com/ClemEsBot1/vodka-continued/releases), VODKA 0.8.1, Suspect 2.4.0 or coroq 1.5.1. Vodka Continued and VODKA are the easy way, because AtlasVI's launcher can start them. It can't start Suspect and coroq yet: there you have to copy AtlasVI's files into the port yourself. A launcher that starts them too comes later.
 - a save in that port. Start the game with it once, answer its first questions and play until the prologue is over and you can walk around freely. **We don't recommend a save from the prologue:** it works, but it looks messy.
-- [VISE 1.2.2](https://github.com/letilav0/VISE/releases/tag/v1.2.2) in that port. The table above has the older ones we tried. Other versions of the port or of VISE may work, but we haven't tried them.
+- [VISE 1.2.2](https://github.com/letilav0/VISE/releases/tag/v1.2.2) in that port. Older ones (1.2.1, 1.2.0, 0.9.7) work too, but Windows Defender can take a file of them away. Other versions of the port or of VISE may work, but we haven't tried them.
 - [Python](https://www.python.org) 3.10 or newer. It runs the tools that make the open sea, fill the Library and build your land.
 - [OpenRage](https://github.com/openragee/openrage), unpacked anywhere. The launcher uses it to take what it needs out of your own game.
-- a drive with the NTFS file system and about 8 GB of free room (about 6 GB of it stays in use), more for big maps
+- a drive with the NTFS file system and about 10 GB of free room (about 7 GB of it stays in use), more for big maps
 
 Then:
 
@@ -96,7 +98,7 @@ Then:
 4. Press **Fill the Library**. That makes the whole houses, the small pictures, the names and what makes your roads solid, also out of your own game. AtlasVI works without it too, but then those things stay empty and roads are only pictures.
 5. Press **New map** and give your map a name, then press **Open** and start building. The first start also makes AtlasVI's own copy of your port, about 600 MB, without your other mods. If you change to another port later, choose its folder in **Settings**, and AtlasVI takes a copy of that one.
 
-Steps 3 and 4 took a little over 2 minutes together on our PC. [The first start, step by step](FIRST-START.md) shows how long each part took, and on what kind of PC.
+Steps 3 and 4 took 3 to 5 minutes together on our PC. [The first start, step by step](FIRST-START.md) shows how long each part took, and on what kind of PC.
 
 Your game, your port and your saves are only read. AtlasVI plays with a copy of your save.
 
@@ -147,7 +149,8 @@ This is the first version. A better one comes later.
 | Left mouse button | Use the tool |
 | Mouse wheel | Brush size; in the Library: push the thing away or pull it closer |
 | Q, E with a thing in your hand | Turn it |
-| R, F (or Page Up, Page Down) | Raise or lower a road or a thing |
+| R, F (or Page Up, Page Down) | Raise or lower a road or a thing. On a road that goes over a hill, F makes a tunnel |
+| Alt + F | Push a thing into the ground, the land stays as it is |
 | Left, Right | In the Library: one back, next one |
 | Up, Down, Enter | Go through an open list and take what is marked |
 | 1 to 7, or click it | Choose a tool |
@@ -239,7 +242,7 @@ You can make a map that is wider than Leonida, with more sea around it.
 More details, and how sure we are of each number: [Facts and limits](FACTS.md).
 
 > [!WARNING]
-> **A new map can be up to 16.4 x 12.3 km for now.** This will get bigger in a later version. The bigger a map is, the longer it takes to load and the more room it needs. The game also stops when a map has more than about 65,000 files, so make copies of your work.
+> **A new map can be up to 24.6 x 24.6 km.** The usual size is 16.4 x 12.3 km. The first map that is bigger needs about 3 GB on your disk, once: the ground for all your big maps. The bigger a map is, the longer it takes to load and the more room it needs. A map can have 59,000 files for now, AtlasVI tells you before it gets too big. Make copies of your work.
 
 ### Disk space
 
@@ -251,7 +254,7 @@ These sizes are estimates, based on our test world. Yours can be smaller or bigg
 | What | Estimated room |
 | --- | --- |
 | The ground for all your maps, made once | about 5 GB |
-| The Library, filled once: whole houses, small pictures and names | about 530 MB (and up to 3 GB for a moment while it is made) |
+| The Library, filled once: whole houses, big buildings, pictures and names | about 2.2 GB (and up to 4.6 GB for a moment while it is made) |
 | A new map, still empty | almost nothing, it shares its files with the ground |
 | A big finished map | about 40 GB (more than half of it ground pictures) |
 | Files unpacked from the game to build a big world by hand | about 90 GB |
@@ -268,9 +271,7 @@ Ideas we want to work on next, without dates and in no fixed order:
 - template maps, for everyone who doesn't want to start from scratch
 - colors of your own for the menus
 - bigger maps
-- brushes for trees and bushes that you put together yourself
 - choosing the weather and how time runs
-- rock on steep land, and to paint with
 - changing to any other map without a new start of the game
 - seasons
 - maybe controller support

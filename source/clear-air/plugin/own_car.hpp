@@ -18,8 +18,18 @@
 //    of the old land; a mark of the player's own kind with the picture of a car is not. The latest car is blue, the earlier one grey. Two at most: the game lets each character have one car
 //    out and puts the earlier one back into the garage itself.
 // 7. The free calls never run out: the game counts them per day, and when it asks how long ago the last counted day was it hears "a day" at least. No money is touched.
-// Only orders of the game's own programs for stored cars pass here: traffic, townsfolk and cars made by scripts of ours go other ways. Nothing is written into the save.
+// 8. Two estates and one area of the old land have a place of their own for a called car: who stands in one of them (on a map of one's own that is just a piece of land) gets the search
+//    around that far place, or the car at one of four fixed parking places. So while a car is called the game hears that the player is at none of their estates; and a search around one
+//    of those places, or around the player at another height, is answered like any other of the call.
+// 9. VISE's own menu orders its cars with the very call the game's programs use for stored cars (seen 2026-12-31: every car of the menu was refused here). So the call itself is listened to as well,
+//    and who made it decides: a mod reaches it by VISE's way for natives, the game's programs do not. That way back is learned by asking once ourselves; the game never hears of that question.
+//    Should it stay unknown, the place decides: beside the player and at their height, where nothing was refused before, is a mod's car.
+// 10. While a Save's new land goes into the running game there is no solid ground for about two seconds (events "atlasvi:swap" and "atlasvi:swapped"): every car is held still in that time, and
+//    let go when the ground answers again, on top of it if it is higher now. One that was driving goes on as fast as before. The game's own question for the ground knows the land alone, no
+//    road, bridge or floor: in a tunnel it finds nothing under a car, only the hill over it. So a car that has something solid right under it is let go where it stands.
+// Traffic, townsfolk and cars made by scripts of ours go other ways. Nothing is written into the save.
 #include <windows.h>
+#include <intrin.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -40,6 +50,8 @@ struct Car { Handle h; V3 at; };
 
 constexpr uint64_t kOrder = 0x04AB82C0, kPool = 0x0ABBE8C8, kHandleFor = 0x002A6520; // version 1.0.2.1 of the game
 constexpr uint8_t kOrderStart[] = {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0xB0, 0x08, 0x00, 0x00};
+constexpr uint64_t kMake = 0x04A80260; // VEHICLE::_CREATE_VEHICLE_FROM_SETUP_ASYNC: what programs and mods call; it goes on to kOrder
+constexpr uint8_t kMakeStart[] = {0x56, 0x57, 0x48, 0x81, 0xEC, 0x88, 0x00, 0x00, 0x00, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE};
 constexpr uint64_t kArea = 0x03C19880; // MISC::_GET_SCRIPT_AREA_FROM_NAME_HASH
 constexpr uint8_t kAreaStart[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE};
 constexpr uint32_t kDeliveries = 0xCCF31A70; // the area where a car may be delivered; only the app asks for it
@@ -50,6 +62,7 @@ constexpr uint64_t kSince = 0x03CD16F0, kUnlocked = 0x044CB870, kVolumes = 0x04A
 constexpr uint8_t kSinceStart[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89, 0xCE};
 constexpr uint32_t kMark = 0x85C4987B, kCarPicture = 0x682549AA, kOnCar = 0xEA2BE367; // BLIP_STYLE_WAYPOINT, blip_car, and the name under which the game itself hangs a mark on a car (without one it makes none)
 constexpr uint32_t kBlue = 0x2799C363, kGrey = 0xA095ABAB, kGreyLook = 0x4BDC0561; // the colour of the marker, that of the plain base, and the modifier of the icon book that gives the second one
+constexpr uint64_t kEstates = 0x0445DCA0;   // MISC::_GET_CURRENT_OWNED_ESTATES: a list, or 0 for none; begins like kArea
 constexpr uint32_t kMoreCalls = 0x01BAD7D5; // what gives five free calls a day in place of three: asked right after the time since the last counted day
 constexpr uint32_t kScooter = 0x3C513F9A;    // the lower half of the scooter's model number: so it stands in its order
 constexpr float kBeside = 25.f;     // one that stands this near on the ground is left where it is
@@ -57,13 +70,17 @@ constexpr float kDeep = -15.f;      // a called car waits lower than this (at -2
 constexpr double kSettled = 8.0;    // seconds of clear picture and a living player until calls count
 constexpr double kPatience = 30.0;  // seconds an accepted car may take to come
 constexpr double kBring = 120.0;    // and until it stands at its place: the game searches up to ten times
+constexpr uint32_t kLandAndThings = 1 | 16; // what a ray looks for
 constexpr uint32_t kMost = 512, kPlaces = 32, kCalled = 16, kTried = 12;
+// where the game searches in place of the player's surroundings: the two estates' places, and that of the script area 8535A1E3
+constexpr float kOldCentres[3][3] = {{1971.1f, 1549.5f, 3.5f}, {-48.528f, -941.677f, 9.514f}, {-2889.6f, 4597.5f, 24.1f}};
 struct Called { Handle h; V3 last{}; int tries = 0; uint32_t id = 0, number = 0; bool hidden = false; char name[48]{}; double waits = 0.0; uint32_t mark = 0, words = 0, turn = 0, colour = 0; };
 
 struct State {
     const vise_host_api_v1* host = nullptr;
     uint64_t base = 0, me = 0, coords = 0, dead = 0, black = 0, heading = 0, ground = 0, water = 0, taken = 0, put = 0, settle = 0, inside = 0, model = 0, title = 0, words = 0, seen = 0, solid = 0, hold = 0, driver = 0, hush = 0, mark_on = 0, mark_at = 0, mark_there = 0, mark_off = 0, mark_look = 0, mark_name = 0, mark_colour = 0, mark_more = 0, mark_less = 0;
-    vise_handle_t hook{}, area_hook{}, more_hooks[5]{}, on_list{}, on_hide{}, on_scooter{};
+    vise_handle_t hook{}, area_hook{}, make_hook{}, more_hooks[6]{}, on_list{}, on_hide{}, on_scooter{}, on_swap{}, on_swapped{};
+    uint64_t (*make)(void*) = nullptr; uint64_t make_name = 0, speed = 0, set_speed = 0, ray = 0, ray_said = 0; bool making = false, learned = false, swaps = false, swapped = false; int learn_tries = 0; // the call that makes a car
     uint64_t (*area)(void*) = nullptr;
     uint32_t (*search_new)(const uint8_t*) = nullptr;
     uint64_t (*found)(uint32_t, void*) = nullptr;
@@ -71,7 +88,8 @@ struct State {
     uint64_t (*since)(void*) = nullptr;
     uint64_t (*unlocked)(void*) = nullptr;
     uint64_t (*volumes)(void*) = nullptr;
-    uint32_t more = 0;              // which of the five are in place
+    uint64_t (*estates)(void*) = nullptr;
+    uint32_t more = 0;              // which of the six are in place
     bool hooked = false, everywhere = false, listing = false, hiding = false, riding = false;
     uint64_t (*order)(void*, uint64_t, uint64_t, uint64_t) = nullptr;
     SRWLOCK lock = SRWLOCK_INIT;
@@ -87,6 +105,8 @@ struct State {
     bool searching = false, answered = false, next_spot = false;
     V3 tried[kTried]{}, answer{};   // the places given so far in this call, and the last of them
     uint32_t tried_count = 0;
+    uint32_t passed = 0, bare = 0, held = 0; // of this call: searches that went by, searches without ground for a car, lists of estates held back
+    bool groundless = false;        // the player was told that there is no ground
     double ride = 0.0;              // the scooter was ordered: how long it may still take to come
     Handle ride_before[kMost]{};
     uint32_t ride_count = 0;
@@ -101,7 +121,7 @@ struct State {
     uint32_t before_count = 0;
     Handle back_before[kMost]{};    // what was there before the first of those that come back
     uint32_t back_count = 0;
-    struct Line { char text[160]; } lines[8]{};
+    struct Line { char text[200]; } lines[8]{};
     uint32_t line_count = 0;
     // the tick alone
     Called called[kCalled]{};
@@ -109,10 +129,18 @@ struct State {
     bool changed = false;
     ULONGLONG said = 0;
     Handle rider{};                 // the scooter of this delivery
+    struct Held { Handle h; V3 at{}; uint64_t way[2]{}; } held_cars[kMost]{}; // held still while there is no ground
+    uint32_t held_count = 0;
+    bool holding = false;
+    double hold_left = 0.0;
     bool rider_away = false;
 };
 inline State g;
 inline std::atomic<bool> g_active{false};
+inline std::atomic<int> g_ground{0};               // 0: it is there, 1: a Save's new land goes in, 2: it is said to be back
+inline std::atomic<void*> g_mod_way{nullptr};      // where a mod's call of a native goes back to
+inline std::atomic<uint32_t> g_mod_cars{0};        // cars that mods ordered
+inline thread_local bool t_learning = false, t_by_mod = false;
 
 inline float flat(const V3& a, const V3& b) { return std::hypot(a.x - b.x, a.y - b.y); }
 // Is this where the game lets a called car wait: right under the player, and deep under the sea whatever their height, or (as it was read at first) 12 to 45 m under them.
@@ -171,17 +199,36 @@ inline void note(const char* what, uint32_t number, const V3& p)
     std::snprintf(g.lines[g.line_count++].text, sizeof g.lines[0].text, "ClearAir: the save's car %08X at (%.0f, %.0f, %.0f) %s", number, p.x, p.y, p.z, what);
 }
 
+// under the lock: a line for the log, written by the tick
+inline void later(const char* text)
+{
+    if (g.line_count < 8) std::snprintf(g.lines[g.line_count++].text, sizeof g.lines[0].text, "%s", text);
+}
+
 // under the lock: a car was called
 inline void begin_call()
 {
     g.bring = kBring; g.round = 0; g.searching = g.answered = false; g.tried_count = 0; g.next_spot = true;
+    g.passed = g.bare = g.held = 0; g.groundless = !g.dry;
     g.tell |= !g.dry;
 }
 
+// The call that makes a car, whoever makes it.
+__declspec(noinline) inline uint64_t on_make(void* c) noexcept
+{
+    void* const back = _ReturnAddress();
+    if (t_learning) { g_mod_way.store(back); uint64_t* const* const p = static_cast<uint64_t**>(c); if (p && p[1]) *p[1] = 0; return 0; }
+    const bool was = t_by_mod;
+    t_by_mod = back == g_mod_way.load(std::memory_order_relaxed);
+    const uint64_t r = g.make(c);
+    t_by_mod = was;
+    return r;
+}
 // The game's own program orders a stored car. setup: 0x60 bytes, +0x00 the number of the stored car, +0x20 the place.
 inline uint64_t on_order(void* setup, uint64_t b, uint64_t c, uint64_t d) noexcept
 {
     if (!g_active.load(std::memory_order_relaxed) || !setup) return g.order(setup, b, c, d);
+    if (t_by_mod) { g_mod_cars.fetch_add(1, std::memory_order_relaxed); return g.order(setup, b, c, d); }
     alignas(32) uint8_t mine[0x60];
     std::memcpy(mine, setup, sizeof mine);
     V3 p; uint32_t number;
@@ -204,6 +251,8 @@ inline uint64_t on_order(void* setup, uint64_t b, uint64_t c, uint64_t d) noexce
     const bool there = g.bring > 0.0 && g.answered && flat(p, g.answer) < 3.f;                          // the same call goes on: now at the place we gave
     State::Left* back = nullptr;                                                                         // one we know, put away and wanted again where it stood
     for (State::Left& k : g.left) if (k.number && flat(k.at, p) < (back ? flat(back->at, p) : 15.f) && std::fabs(k.at.z - p.z) < 6.f) back = &k;
+    const bool theirs = !g_mod_way.load(std::memory_order_relaxed) && !old && !under && !there && !back && g.bring <= 0.0 && flat(p, g.player) < 40.f && std::fabs(p.z - g.player.z) < 25.f; // nobody knows who asks
+    if (theirs && g.known && g.clear >= kSettled) { ReleaseSRWLockExclusive(&g.lock); g_mod_cars.fetch_add(1, std::memory_order_relaxed); return g.order(setup, b, c, d); }
     const bool refuse = !g.known || g.clear < kSettled || !(under || there || back);
     if (refuse) {
         ++g.refused;
@@ -227,6 +276,13 @@ inline uint64_t on_order(void* setup, uint64_t b, uint64_t c, uint64_t d) noexce
     return g.order(mine, b, c, d);
 }
 
+// Is this search that of the call: around the player (at any height: on one estate the game takes a height of its own), or around one of the old land's own places.
+inline bool search_of_call(const V3& at, const V3& player)
+{
+    if (flat(at, player) < 15.f) return true;
+    for (const auto& c : kOldCentres) if (std::hypot(at.x - c[0], at.y - c[1]) < 2.f && std::fabs(at.z - c[2]) < 2.f) return true;
+    return false;
+}
 // The game begins a search for places on roads. what: +0x10 around where, +0x20 which kind of places (bit 0: at the side of the road, the only kind it then takes without asking for a footpath).
 inline uint32_t on_search(const uint8_t* what) noexcept
 {
@@ -235,8 +291,11 @@ inline uint32_t on_search(const uint8_t* what) noexcept
     V3 at; uint32_t kind;
     std::memcpy(&at, what + 0x10, 12); std::memcpy(&kind, what + 0x20, 4);
     AcquireSRWLockExclusive(&g.lock);
-    if (g.bring > 0.0 && g.known && (kind & 0xF) == 1 && std::hypot(at.x - g.player.x, at.y - g.player.y, at.z - g.player.z) < 15.f) {
-        g.searching = ++g.round > 1; g.search = id; // the first one finds nothing
+    if (g.bring > 0.0 && g.known && (kind & 0xF) == 1) {
+        if (search_of_call(at, g.player)) { g.searching = ++g.round > 1; g.search = id; } // the first one finds nothing
+        else if (++g.passed <= 3) { // somebody else's, or a place of the game's own that is not known here
+            char t[200]; std::snprintf(t, sizeof t, "ClearAir: a search went by during the call: around (%.1f, %.1f, %.1f), %.0f m from the player", at.x, at.y, at.z, flat(at, g.player)); later(t);
+        }
     }
     ReleaseSRWLockExclusive(&g.lock);
     return id;
@@ -250,6 +309,7 @@ inline uint64_t on_found(uint32_t id, void* out) noexcept
         if (g.searching && g.search == id) {
             g.searching = false;
             if (g.bring > 0.0 && g.dry) { ours = g.answered = g.next_spot = true; g.dry = false; to = g.answer = g.spot; me = g.player; turn = g.tried_count; g.tried[g.tried_count++ % kTried] = to; }
+            else if (g.bring > 0.0 && !g.bare++) later("ClearAir: a search of the call got no answer: no dry, flat, free ground beside the player just then");
         }
         ReleaseSRWLockExclusive(&g.lock);
     }
@@ -304,6 +364,20 @@ inline uint64_t on_volumes(void* c) noexcept
     return r;
 }
 
+// "At which of their estates is the player?": at none, while a car is called. The game knows that answer: it is the one of a player without estates.
+inline uint64_t on_estates(void* c) noexcept
+{
+    uint64_t* const* const p = static_cast<uint64_t**>(c);
+    const uint64_t r = g.estates(c);
+    if (!g_active.load(std::memory_order_relaxed) || !p || !p[1] || !*p[1]) return r;
+    AcquireSRWLockExclusive(&g.lock);
+    const bool hold = g.bring > 0.0;
+    if (hold && !g.held++) later("ClearAir: the old land's estates do not count while the car is called");
+    ReleaseSRWLockExclusive(&g.lock);
+    if (hold) *p[1] = 0;
+    return r;
+}
+
 // a native of the game: +0x00 its arguments, +0x08 where the answer goes
 inline std::atomic<bool> g_asked{false};
 inline uint64_t on_area(void* c) noexcept
@@ -355,6 +429,7 @@ inline void emit(const char* name, const std::string& text)
     if (g.host->emit_event) (void)g.host->emit_event(g.host->ctx, {name, std::strlen(name)}, {text.data(), text.size()}, 0);
 }
 inline void tell_no_ground() { emit("atlasvi:say", "{\"text\":\"Your car can't come here, it needs flat, dry ground nearby\",\"seconds\":5}"); }
+inline void tell_not_brought() { emit("atlasvi:say", "{\"text\":\"Your car couldn't be brought here\",\"seconds\":5}"); }
 inline void tell_here() // once per call: the game may set it back to its own place for a moment
 {
     const ULONGLONG now = GetTickCount64();
@@ -484,9 +559,90 @@ inline void place(Called& k, const V3& me, const Handle& ped, const V3& now)
     tell_here();
 }
 
+// ---- a Save's new land goes in ----
+inline void hold_cars()
+{
+    static Car all[kMost];
+    vise_native_ctx_v1 c;
+    const uint32_t n = cars(all, kMost);
+    g.held_count = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        bool still = all[i].h == g.rider; // the rider waits high up in the air, a hidden car is held already
+        for (const Called& k : g.called) still |= k.h == all[i].h && k.hidden;
+        if (still) continue;
+        State::Held& k = g.held_cars[g.held_count++];
+        k = {all[i].h, all[i].at};
+        if (g.speed && ask(g.speed, {k.h.a, k.h.b, 0}, c) && c.return_count >= 2) k.way[0] = c.returns[0], k.way[1] = c.returns[1] & 0xFFFFFFFF;
+        (void)ask(g.hold, {k.h.a, k.h.b, 1}, c);
+    }
+    g.holding = true; g.hold_left = 70.0;
+    if (g.held_count) { char t[120]; std::snprintf(t, sizeof t, "ClearAir: %u cars are held still, new land goes in", g.held_count); line(t); }
+}
+// Is something solid right under it: a road, a bridge, a floor (or the land)? The car itself does not count
+inline bool stands_on(const State::Held& k)
+{
+    vise_native_ctx_v1 c;
+    if (!g.ray || !g.ray_said || !ask(g.ray, {two(k.at.x, k.at.y), one(k.at.z + 1.f), two(k.at.x, k.at.y), one(k.at.z - 3.f), kLandAndThings, k.h.a, k.h.b, 7}, c)) return false;
+    const uint64_t test = c.returns[0] & 0xFFFFFFFF;
+    alignas(16) int32_t hit[4]{};
+    alignas(16) float where[4]{}, faces[4]{};
+    alignas(16) uint64_t what[2]{};
+    return test && ask(g.ray_said, {test, reinterpret_cast<uint64_t>(hit), reinterpret_cast<uint64_t>(where), reinterpret_cast<uint64_t>(faces), reinterpret_cast<uint64_t>(what), 0}, c) && (hit[0] & 0xFF);
+}
+// True: this car needs no more. The ground under it answers again, or there never was any (a boat, a plane)
+inline bool let_go(State::Held& k, bool at_once)
+{
+    vise_native_ctx_v1 c;
+    float z = 0.f, up = 0.f, lift = 0.f;
+    const bool near_ = ground_at(k.at.x, k.at.y, k.at.z + 2.f, z, up);
+    if (near_ && z > k.at.z + 0.3f) lift = z - k.at.z; // the land came up a little
+    else if (!near_ && stands_on(k)) {}                       // in a tunnel, on a floor: all is well, whatever lies over it
+    else if (!near_ && ground_at(k.at.x, k.at.y, k.at.z + 150.f, z, up) && z > k.at.z) lift = z - k.at.z; // or it lies over the car now
+    else if (!near_ && !at_once) return false;
+    if (lift > 0.f) {
+        const float facing = facing_of(k.h);
+        (void)ask(g.put, {k.h.a, k.h.b, two(k.at.x, k.at.y), one(k.at.z + lift + 0.9f), one(facing), 0, 1, one(-1.f)}, c);
+        char t[160]; std::snprintf(t, sizeof t, "ClearAir: the land came up under a car at (%.0f, %.0f): %.1f m higher with it", k.at.x, k.at.y, lift); line(t);
+        for (Called& o : g.called) if (o.h == k.h) o.last = {k.at.x, k.at.y, k.at.z + lift + 0.9f};
+    }
+    (void)ask(g.hold, {k.h.a, k.h.b, 0}, c);
+    if (lift > 0.f) (void)ask(g.settle, {k.h.a, k.h.b, 0, 0, 0}, c);
+    else if (g.set_speed) (void)ask(g.set_speed, {k.h.a, k.h.b, k.way[0], k.way[1]}, c);
+    return true;
+}
+inline void ground_tick(double dt)
+{
+    const int now = g_ground.load();
+    if (!g.holding) { if (now == 1) hold_cars(); else if (now == 2) g_ground.store(0); return; }
+    g.hold_left -= dt;
+    static double wait = 0.0;
+    if (now == 1 && g.hold_left > 0.0) { wait = 0.0; return; } // more than a minute without a word: nobody does anything any more
+    if (now == 1) g_ground.store(2), g.hold_left = 0.0;
+    else if (g.hold_left > 8.0) g.hold_left = 8.0;             // the ground is said to be there: it answers after some pictures
+    if ((wait -= dt) > 0.0) return;
+    wait = 0.05;
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < g.held_count; ++i) if (!let_go(g.held_cars[i], g.hold_left <= 0.0)) g.held_cars[left++] = g.held_cars[i];
+    g.held_count = left;
+    if (!left) { g.holding = false; g_ground.store(0); }
+}
+// How a mod's call comes back: asked once with an empty order that never reaches the game.
+inline void learn_way()
+{
+    if (g.learned || !g.making || !g.make_name || g.learn_tries >= 20) return;
+    ++g.learn_tries;
+    vise_native_ctx_v1 c;
+    t_learning = true;
+    (void)ask(g.make_name, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, c);
+    t_learning = false;
+    g.learned = g_mod_way.load() != nullptr;
+    if (g.learned) line("ClearAir: cars that mods make are told from those of the save"); else if (g.learn_tries == 20) line("ClearAir: who makes a car is not known here, its place decides");
+}
+
 inline void tick(bool on, double dt)
 {
     if (!g.hooked) return;
+    ground_tick(dt);
     AcquireSRWLockExclusive(&g.lock); const bool list = g.list_asked; g.list_asked = false; ReleaseSRWLockExclusive(&g.lock);
     if (list) tell_cars(); // always answered, also with none and in the ordinary game
     if (!on) {
@@ -504,6 +660,9 @@ inline void tick(bool on, double dt)
     if (next > 0.0) return;
     const double gone = since;
     next = 0.1; since = 0.0;
+    learn_way();
+    static uint32_t told_cars = 0;
+    if (const uint32_t m = g_mod_cars.load(std::memory_order_relaxed); m != told_cars && told_cars < 3) { told_cars = m; line("ClearAir: a mod makes a car, that is none of the save's"); }
 
     vise_native_ctx_v1 c;
     Handle ped; V3 me{}; bool alive = false;
@@ -518,7 +677,7 @@ inline void tick(bool on, double dt)
     if (g.next_spot) { g.next_spot = false; next_dry = 0.0; }
     if (g.bring > 0.0) { tried_count = (std::min)(g.tried_count, kTried); std::memcpy(tried, g.tried, sizeof tried); behind = g.scooter; } // the rider shows up only out of sight, just behind the car
     ReleaseSRWLockExclusive(&g.lock);
-    const bool try_dry = clear && next_dry <= 0.0;
+    const bool try_dry = clear && next_dry <= 0.0 && !g.holding; // no look for a place while the ground is away: the last one counts
     V3 spot{};
     const bool dry = try_dry && beside(me, ped, facing_of(ped) + (behind ? 3.1415927f : 0.f), spot, tried, tried_count);
     if (try_dry) next_dry = 0.5;
@@ -613,8 +772,15 @@ inline void tick(bool on, double dt)
         const Car* it = nullptr;
         for (uint32_t i = 0; i < n && !it; ++i) if (now[i].h == k.h) it = &now[i];
         if (!it) { if (k.waits > 0.0) { // unless it is made anew at the place given
-                AcquireSRWLockExclusive(&g.lock); if (g.wait <= 0.0) g.bring = 0.0, g.searching = false; ReleaseSRWLockExclusive(&g.lock);
-                line(g.bring > 0.0 ? "ClearAir: the called car is made anew at its place" : "ClearAir: the game took the called car back");
+                char t[200]; bool anew = false, silent;
+                for (const Called& o : g.called) anew |= &o != &k && o.h && o.waits > 0.0; // it is there already, found a moment ago
+                AcquireSRWLockExclusive(&g.lock);
+                anew |= g.wait > 0.0; silent = !anew && !g.groundless;
+                std::snprintf(t, sizeof t, "ClearAir: the game took the called car back (searches of this call: %u followed, %u answered, %u without ground, %u went by; lists of estates held back: %u)", g.round, g.tried_count, g.bare, g.passed, g.held);
+                if (g.wait <= 0.0) g.bring = 0.0, g.searching = false;
+                ReleaseSRWLockExclusive(&g.lock);
+                line(anew ? "ClearAir: the called car is made anew at its place" : t);
+                if (silent) tell_not_brought(); // without ground they have heard the reason already
             } else if (flat(k.last, me) > 60.f) { // left behind: the game keeps it, and so do we
                 AcquireSRWLockExclusive(&g.lock);
                 State::Left* room = &g.left[0];
@@ -689,6 +855,9 @@ inline void VISE_CALL asked_scooter(void*, vise_str_view_t, vise_str_view_t text
     AcquireSRWLockExclusive(&g.lock); g.scooter = on; ReleaseSRWLockExclusive(&g.lock);
 }
 
+inline void VISE_CALL ground_goes(void*, vise_str_view_t, vise_str_view_t) { g_ground.store(1); }
+inline void VISE_CALL ground_back(void*, vise_str_view_t, vise_str_view_t) { int one_ = 1; (void)g_ground.compare_exchange_strong(one_, 2); }
+
 inline void begin(const vise_host_api_v1* host)
 {
     g.host = host;
@@ -701,6 +870,8 @@ inline void begin(const vise_host_api_v1* host)
     all = all & find("ENTITY::GET_ENTITY_HEADING", g.heading) & find("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD", g.ground) & find("WATER::GET_WATER_HEIGHT", g.water) & find("MISC::IS_POSITION_OCCUPIED", g.taken);
     all = all & find("ENTITY::_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET", g.put) & find("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", g.settle) & find("PED::IS_PED_IN_VEHICLE", g.inside);
     all = all & find("ENTITY::SET_ENTITY_VISIBLE", g.seen) & find("ENTITY::SET_ENTITY_COLLISION", g.solid) & find("ENTITY::FREEZE_ENTITY_POSITION", g.hold);
+    (void)find("VEHICLE::_CREATE_VEHICLE_FROM_SETUP_ASYNC", g.make_name); (void)find("ENTITY::GET_ENTITY_VELOCITY", g.speed); (void)find("ENTITY::SET_ENTITY_VELOCITY", g.set_speed);
+    (void)find("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE", g.ray); (void)find("SHAPETEST::GET_SHAPE_TEST_RESULT", g.ray_said);
     (void)find("VEHICLE::GET_PED_IN_VEHICLE_SEAT", g.driver); (void)find("AUDIO::STOP_PED_SPEAKING", g.hush);
     if (find("MAP::BLIP_ADD_FOR_ENTITY", g.mark_on) & find("MAP::BLIP_ADD_FOR_COORDS", g.mark_at) & find("MAP::REMOVE_BLIP", g.mark_off) & find("MAP::SET_BLIP_SPRITE", g.mark_look) & find("MAP::_BLIP_SET_TEXT_BY_HASH", g.mark_name)) (void)find("MAP::DOES_BLIP_EXIST", g.mark_there);
     (void)find("MAP::_BLIP_OVERRIDE_COLOUR", g.mark_colour); (void)find("MAP::BLIP_ADD_MODIFIER", g.mark_more); (void)find("MAP::BLIP_REMOVE_MODIFIER", g.mark_less);
@@ -721,6 +892,9 @@ inline void begin(const vise_host_api_v1* host)
         d.size = sizeof d; d.target_rva = kArea; d.detour = reinterpret_cast<void*>(&on_area); d.original = reinterpret_cast<void**>(&g.area);
         d.expected = kAreaStart; d.expected_len = sizeof kAreaStart;
         g.everywhere = hook::set(host, "ClearAir", d, &g.area_hook);
+        d.target_rva = kMake; d.detour = reinterpret_cast<void*>(&on_make); d.original = reinterpret_cast<void**>(&g.make); d.expected = kMakeStart; d.expected_len = sizeof kMakeStart;
+        g.making = hook::set(host, "ClearAir", d, &g.make_hook);
+        if (!g.making) line("ClearAir: the call that makes a car cannot be listened to, its place decides whose it is");
         if (!g.everywhere) line("ClearAir: the phone's app keeps its own area for calling cars");
         g.search_of = reinterpret_cast<uint8_t* (*)(uint32_t)>(g.base + kSearchOf);
 #ifdef OWN_CAR_TEST
@@ -732,8 +906,9 @@ inline void begin(const vise_host_api_v1* host)
             {kSince, reinterpret_cast<void*>(&on_since), reinterpret_cast<void**>(&g.since), kSinceStart, sizeof kSinceStart, "ClearAir: the free calls stay counted"},
             {kUnlocked, reinterpret_cast<void*>(&on_unlocked), reinterpret_cast<void**>(&g.unlocked), kAreaStart, sizeof kAreaStart, "ClearAir: the free calls stay counted"},
             {kVolumes, reinterpret_cast<void*>(&on_volumes), reinterpret_cast<void**>(&g.volumes), kAreaStart, sizeof kAreaStart, "ClearAir: zones without deliveries stay"},
+            {kEstates, reinterpret_cast<void*>(&on_estates), reinterpret_cast<void**>(&g.estates), kAreaStart, sizeof kAreaStart, "ClearAir: the old land's estates still count when a car is called"},
         };
-        for (uint32_t i = 0; i < 5; ++i) {
+        for (uint32_t i = 0; i < 6; ++i) {
             vise_hook_desc_v1 m{};
             m.size = sizeof m; m.target_rva = more[i].at; m.detour = more[i].detour; m.original = more[i].original; m.expected = more[i].start; m.expected_len = more[i].len;
             if (hook::set(host, "ClearAir", m, &g.more_hooks[i])) g.more |= 1u << i; else line(more[i].without);
@@ -744,6 +919,9 @@ inline void begin(const vise_host_api_v1* host)
         g.listing = host->subscribe_event(host->ctx, {list, sizeof list - 1}, &asked_list, nullptr, &g.on_list) == VISE_OK;
         g.hiding = host->subscribe_event(host->ctx, {hide, sizeof hide - 1}, &asked_hide, nullptr, &g.on_hide) == VISE_OK;
         g.riding = host->subscribe_event(host->ctx, {ride, sizeof ride - 1}, &asked_scooter, nullptr, &g.on_scooter) == VISE_OK;
+        static constexpr char goes[] = "atlasvi:swap", back[] = "atlasvi:swapped";
+        g.swapped = host->subscribe_event(host->ctx, {back, sizeof back - 1}, &ground_back, nullptr, &g.on_swapped) == VISE_OK;
+        g.swaps = g.swapped && host->subscribe_event(host->ctx, {goes, sizeof goes - 1}, &ground_goes, nullptr, &g.on_swap) == VISE_OK;
     }
     line(g.hooked ? "ClearAir: the save's cars are looked after" : "ClearAir: the save's cars cannot be looked after in this game");
 }
@@ -751,11 +929,14 @@ inline void end()
 {
     if (g.hooked) (void)g.host->unregister_hook(g.host->ctx, g.hook);
     if (g.everywhere) (void)g.host->unregister_hook(g.host->ctx, g.area_hook);
-    for (uint32_t i = 0; i < 5; ++i) if (g.more >> i & 1) (void)g.host->unregister_hook(g.host->ctx, g.more_hooks[i]);
+    for (uint32_t i = 0; i < 6; ++i) if (g.more >> i & 1) (void)g.host->unregister_hook(g.host->ctx, g.more_hooks[i]);
     g.more = 0;
+    if (g.making) (void)g.host->unregister_hook(g.host->ctx, g.make_hook);
+    if (g.swaps) (void)g.host->unsubscribe_event(g.host->ctx, g.on_swap);
+    if (g.swapped) (void)g.host->unsubscribe_event(g.host->ctx, g.on_swapped);
     if (g.listing) (void)g.host->unsubscribe_event(g.host->ctx, g.on_list);
     if (g.riding) (void)g.host->unsubscribe_event(g.host->ctx, g.on_scooter);
     if (g.hiding) (void)g.host->unsubscribe_event(g.host->ctx, g.on_hide);
-    g.hooked = g.everywhere = g.listing = g.hiding = g.riding = false; g_active = false;
+    g.hooked = g.everywhere = g.listing = g.hiding = g.riding = g.making = g.swaps = g.swapped = false; g_active = false;
 }
 }

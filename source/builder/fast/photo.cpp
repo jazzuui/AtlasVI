@@ -60,7 +60,7 @@ static void seven(const uint8_t* q, Dot* o)
 }
 // how the dots of a picture are laid out in squares of 4 KB or 64 KB: for each bit of the place, which bit of x (above 0) or y (below 0) it is; one line for each size of a dot or block (1, 2, 4, 8, 16 bytes). From Mesa's addrlib, MIT License
 static const int8_t kSmall[5][12] = {{1, 2, 3, 4, -1, -2, -3, -4, -5, 5, -6, 6}, {0, 1, 2, 3, -1, -2, -3, 4, -4, 5, -5, 6}, {0, 0, 1, 2, -1, -2, -3, 3, -4, 4, -5, 5}, {0, 0, 0, 1, -1, -2, 2, 3, -3, 4, -4, 5}, {0, 0, 0, 0, -1, -2, 1, 2, -3, 3, -4, 4}};
-static const int8_t kLarge[5][16] = {{1, 2, 3, -2, -1, -3, 4, -4, -5, 5, -6, 6, -7, 7, -8, 8}, {0, 1, 2, 3, -1, -2, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8}, {0, 0, 1, 2, -1, -2, 3, -3, -4, 4, -5, 5, -6, 6, -7, 7}, {0, 0, 0, 1, -1, 2, 3, -2, -3, 4, -4, 5, -5, 6, -6, 7}, {0, 0, 0, 0, -1, -2, 1, 2, -3, 3, -4, 4, -5, 5, -6, 6}};
+static const int8_t kLarge[5][16] = {{1, 2, 3, -2, -1, -3, 4, -4, -5, 5, -6, 6, -7, 7, -8, 8}, {0, 1, 2, 3, -1, -2, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8}, {0, 0, 1, 2, -1, -2, 3, -3, -4, 4, -5, 5, -6, 6, -7, 7}, {0, 0, 0, 1, -1, 2, 3, -2, -3, 4, -4, 5, -5, 6, -6, 7}, {0, 0, 0, 0, 1, -1, 2, -2, -3, 3, -4, 4, -5, 5, -6, 6}};
 static uint32_t spread(const int8_t* t, int bits, uint32_t v, bool x) { uint32_t o = 0; for (int i = 0; i < bits; ++i) if (const int s = x ? t[i] : -t[i]; s > 0) o |= (v >> (s - 1) & 1) << i; return o; }
 
 // one step of a picture out of the game, as red, green, blue and alpha. d: the unpacked bytes, at: where the step begins in them; kind: the format's number; tile: 4096 or 65536; across, down: its blocks; stored: blocks from one row of squares to the next; tx, ty: where it lies in its square; wide, high: its dots

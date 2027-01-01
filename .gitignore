@@ -26,6 +26,7 @@ __pycache__/
 Building Kit/Assets/My models/
 door/*
 !door/atlas.ps1
+!door/pictures/
 # Never anything out of the game
 *.rpf
 *.zdr

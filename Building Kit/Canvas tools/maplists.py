@@ -188,4 +188,35 @@ def icons(game, world):
     return out.data(world, UI + 'data/blip_data', _checked(b))
 
 
+# A clean canvas (--clean): the big map's lists of the old land's houses are written anew without a single entry, where a canvas otherwise keeps the game's own lists and
+# AtlasVI Loader moves their shapes out of sight in every game. `SHAPES_GONE`: the list's file and the one part of it that holds the entries.
+SHAPES_GONE = (('map_interiors', 'interiorStore'), ('map_interiors_attr', 'hash_626F95CF'), ('map_buildings', 'hash_28A415A5'))
+
+
+def no_shapes(game, world):
+    """the shapes of the old land's shops, rooms and houses on the big map: none"""
+    for name, part in SHAPES_GONE:
+        like = game.path('data.rpf', UI + 'data/' + name)
+        s, n = re.subn(r'<%s>.*</%s>' % (part, part), '<%s/>' % part, game.as_text(like), flags=re.S)
+        if n != 1:
+            raise other_form('the list of the shapes on the big map (%s)' % name)
+        out.data(world, UI + 'data/' + name, game.from_text(s, like))
+    return len(SHAPES_GONE)
+
+
+CLEAN_LINES = ('', '# Nothing of the old land comes into being on this map: its scripts never start, its places are hidden from the first moment (AtlasVI Loader 1.1.0 or newer)', 'S clean 1')
+
+
+def clean_line(game, world):
+    """the map says itself that it is a clean one: the line goes with every map that is made from it"""
+    path = os.path.join(world, 'heights.txt')
+    with open(path, encoding='utf-8', newline='') as h:
+        text = h.read()
+    end = '\r\n' if '\r\n' in text else '\n'
+    with open(path, 'w', encoding='utf-8', newline='') as h:
+        h.write(text.rstrip('\r\n') + end + end.join(CLEAN_LINES) + end)
+    return 0                                     # no new file
+
+
 STEPS = [('how large the map is', size), ('how far the map moves', moving), ('borders, towns and places', regions), ('the icons of the map', icons)]
+CLEAN_STEPS = [('no shapes of old houses on the map', no_shapes), ('the map says that it is clean', clean_line)]

@@ -85,9 +85,13 @@ namespace AtlasVI
             string g = Noted("GameExe", KnownGame); if (g.Length > 0) return g; g = Noted("gameDir"); try { if (g.Length > 0) g = Path.Combine(g, "game_scarlett_master.exe"); return File.Exists(g) ? g : ""; } catch { return ""; }
         }
         static bool Its(string port, string file) { try { return Path.GetFullPath(Path.GetDirectoryName(Noted("larpExe", file))).TrimEnd('\\').Equals(Path.GetFullPath(port).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); } catch { return false; } } // is this the port that launcher starts?
+        static bool HasSave(string data) // has somebody played with it? As Has-Save in atlas.ps1 looks
+        {
+            try { foreach (string t in Directory.GetDirectories(data)) if (Directory.Exists(Path.Combine(t, "saves"))) foreach (string p in Directory.GetDirectories(Path.Combine(t, "saves"))) foreach (string r in Directory.GetDirectories(p)) if (Directory.GetDirectories(r, "SettingsProfileSettings*").Length > 0 && Directory.GetDirectories(r, "Player*").Length > 0) return true; } catch { } return false;
+        }
         public static string FindSaves(string port, string now) // that launcher keeps the saves in a place of its own. Its notes lie beside it when it is kept in one folder
         {
-            try { foreach (string f in new[] { Path.Combine(port, "launcher-config.json"), KnownPort }) if (Its(port, f)) { string s = Noted("dataDir", f); return Directory.Exists(s) ? s : now; } } catch { } return now;
+            try { foreach (string f in new[] { Path.Combine(port, "launcher-config.json"), KnownPort }) if (Its(port, f)) { string s = Noted("dataDir", f); return Directory.Exists(s) ? s : now; } string own = Path.Combine(port, "data"); if (port.Length > 0 && HasSave(own)) return own; } catch { } return now; // the AmericasLauncher starts Vodka Continued with the folder data inside of the port's own
         }
         public static string FindPort(string usual) { string e = Noted("larpExe"); try { return !Directory.Exists(usual) && File.Exists(e) ? Path.GetDirectoryName(e) : usual; } catch { return usual; } }
         public List<Map> List() // those of the maps folder first, by name, then the others in the order they were added
